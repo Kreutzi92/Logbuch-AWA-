@@ -199,11 +199,50 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
 .au code{word-break:break-all;font-size:14px;background:#16171a;padding:8px;border-radius:10px;display:block;text-align:center;letter-spacing:.08em;user-select:all}
 .au .code{font-size:28px;text-align:center;letter-spacing:.35em;font-variant-numeric:tabular-nums}
 .au a.btn{display:grid;place-items:center;text-decoration:none;color:#f2f2ee}
+
+/* ---- Dashboard v2 + Menü ---- */
+.hdtop{display:flex;align-items:center;gap:12px}.hdtop h1{flex:1;min-width:0}
+#menuBtn{width:44px;height:44px;flex:none;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);display:grid;align-content:center;justify-items:center;gap:4px;cursor:pointer;padding:0}
+#menuBtn i{display:block;width:18px;height:2px;border-radius:2px;background:#f2f2ee}#menuBtn i:nth-child(2){width:12px;justify-self:center;background:var(--y)}
+#drawer{position:fixed;inset:0;z-index:45;display:grid;grid-template-columns:min(84vw,330px) 1fr}#drawer[hidden]{display:none}
+.dr{background:light-dark(#fbfaf7,#141518);color:var(--ink);overflow:auto;padding:max(18px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom));border-right:1px solid var(--line);animation:drin .22s ease-out;box-shadow:20px 0 60px rgba(0,0,0,.35)}
+@keyframes drin{from{transform:translateX(-100%)}to{transform:none}}
+.drbg{background:rgba(0,0,0,.5);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.drhead{display:flex;align-items:center;gap:12px;padding:4px 6px 10px;border-bottom:1px solid var(--line)}.drhead img{width:42px;height:42px;border-radius:12px}.drhead div{flex:1;min-width:0;display:grid}.drhead small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drx{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:none;color:var(--ink);font-size:16px;cursor:pointer}
+.dr h4{font:700 11px Inter,sans-serif;text-transform:uppercase;letter-spacing:.12em;color:var(--mut);margin:18px 10px 6px}
+.dr>button{display:flex;gap:12px;align-items:center;width:100%;min-height:48px;background:none;border:0;color:var(--ink);font:600 16px Inter,sans-serif;padding:6px 8px;border-radius:14px;text-align:left;cursor:pointer}
+.dr>button:hover,.dr>button:active{background:rgba(245,184,0,.1)}.dr>button.cur{background:rgba(245,184,0,.16)}
+.dr .ic{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(245,184,0,.14);font-size:16px}
+body:not(.mod6) .mod6only{display:none!important}
+h2 .h2s{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:6px;letter-spacing:0}
+.hcard{position:relative;overflow:hidden}
+.shtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.st{display:inline-flex;align-items:center;gap:6px;font:700 13px Inter,sans-serif;padding:5px 10px;border-radius:99px;background:rgba(124,196,111,.15);color:var(--ok)}
+.st::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;box-shadow:0 0 10px currentColor}
+.st.p{background:rgba(245,184,0,.16);color:var(--y)}.st.off{background:rgba(160,160,150,.15);color:var(--mut)}.st.off::before{box-shadow:none}
+.dprog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:12px 0 2px;position:relative}.dprog i{display:block;height:100%;background:linear-gradient(90deg,var(--y),#ffd84d);border-radius:4px;box-shadow:0 0 12px rgba(245,184,0,.5)}
+.dprog u{position:absolute;top:0;bottom:0;background:rgba(255,255,255,.45)}
+.dpl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.tchips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.tchip{border:1px solid var(--line);border-radius:14px;padding:8px 10px;background:rgba(127,127,127,.06);color:var(--ink);text-align:left;font:inherit;display:grid;gap:1px;cursor:pointer;min-height:58px}
+.tchip span{font-size:12px;color:var(--mut)}.tchip b{font:800 20px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums}.tchip b::after{content:" ✎";font-size:12px;font-weight:500;color:var(--mut)}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;text-align:left;color:var(--ink);display:grid;gap:1px;font:inherit;cursor:pointer;min-width:0}
+.kpi span{font-size:13px;color:var(--mut)}.kpi b{font:800 26px "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}.kpi small{font-size:12px;color:var(--mut)}
+.wstrip{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:6px}
+.wcell{border:1px solid var(--line);border-radius:14px;padding:8px 2px 6px;text-align:center;background:rgba(127,127,127,.05);color:var(--ink);display:grid;gap:2px;font:inherit;cursor:pointer;min-width:0}
+.wcell small{font-size:11px;color:var(--mut)}.wcell b{font:700 14px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wcell.t{border-color:var(--y);box-shadow:0 0 0 2px rgba(245,184,0,.25)}.wcell.off{opacity:.6}.wcell.fut b{color:var(--mut);font-weight:500}
+.wcell i{height:4px;border-radius:2px;background:var(--line);margin:2px 6px 0}.wcell i.ok{background:var(--ok)}.wcell i.neg{background:var(--red)}.wcell i.run{background:var(--y)}
+.quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+.qa{display:grid;justify-items:center;gap:6px;padding:12px 2px 10px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:600 12px Inter,sans-serif;cursor:pointer;line-height:1.2;text-align:center}
+.qa span{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:rgba(245,184,0,.14);font-size:20px}
 </style>
 </head>
 <body>
 <header class="hero"><div class="wrap">
-  <h1>Bagger-Logbuch <small id="today"></small></h1>
+  <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i></button><h1>Bagger-Logbuch <small id="today"></small></h1></div>
   <div class="mrow"><select id="mSel" aria-label="Gerät wählen"></select><button class="btn" id="mList">Geräte</button></div>
   <div class="meter">
     <div><label id="mLbl">Betriebsstunden (Bst.)</label><div class="big" id="bstNow">–</div></div>
@@ -214,12 +253,15 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
 
 <main class="wrap">
 <section id="v-start">
-  <h2>Schicht</h2>
-  <div class="card" id="shiftCard"></div>
+  <h2>Heute</h2>
+  <div class="card hcard" id="shiftCard"></div>
+  <div class="kpis" id="kpis"></div>
+  <h2>Diese Woche <small class="h2s">Tippe auf einen Tag zum Bearbeiten</small></h2>
+  <div class="card" id="zeitCard"></div>
+  <h2>Schnellzugriff</h2>
+  <div class="quick" id="quick"></div>
   <h2>Heute zu tun</h2>
   <div class="card todo" id="todo"></div>
-  <h2>Meine Zeit</h2>
-  <div class="card" id="zeitCard"></div>
   <div id="alerts"></div>
   <h2>Meine Geräte</h2>
   <p class="note">Tippe auf ein Gerät für Tagesbericht, Tanken und Checkliste.</p>
@@ -283,6 +325,32 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
   <button class="tab" role="tab" data-v="verlauf" aria-selected="false">Verlauf</button>
 </nav>
 
+<div id="drawer" hidden><nav class="dr" aria-label="Menü"><div class="drhead"><img src="apple-touch-icon.png" alt=""><div><b>Bagger-Logbuch</b><small id="drUser">AWA Warden</small></div><button type="button" class="drx" data-nav="close" aria-label="Menü schließen">✕</button></div>
+<h4>Übersicht</h4>
+<button data-nav="tab:start"><span class="ic">⌂</span>Dashboard</button>
+<button data-nav="tab:heute"><span class="ic">✓</span>Tagesbericht &amp; Kontrolle</button>
+<button data-nav="tab:woche"><span class="ic">▦</span>Wochenbericht</button>
+<button data-nav="tab:wartung"><span class="ic">🔧</span>Wartung &amp; Erinnerungen</button>
+<button data-nav="tab:verlauf"><span class="ic">☰</span>Verlauf &amp; Statistik</button>
+<h4>Meine Zeit</h4>
+<button data-nav="shift"><span class="ic">＋</span>Schicht nachtragen</button>
+<button data-nav="konto"><span class="ic">±</span>Zeitkonto</button>
+<button data-nav="abs"><span class="ic">🌴</span>Urlaub &amp; Abwesenheit</button>
+<button data-nav="frei" class="mod6only"><span class="ic">☀</span>Freier Tag diese Woche</button>
+<button data-nav="set"><span class="ic">⏱</span>Arbeitszeit &amp; Stempelzeiten</button>
+<h4>Geräte</h4>
+<button data-nav="fuel"><span class="ic">⛽</span>Tanken eintragen</button>
+<button data-nav="mach"><span class="ic">🚜</span>Geräte verwalten</button>
+<button data-nav="tasks"><span class="ic">⚙</span>Wartungsintervalle</button>
+<h4>Berichte &amp; Daten</h4>
+<button data-nav="pdf"><span class="ic">⎙</span>Wochenbericht als PDF</button>
+<button data-nav="csv"><span class="ic">⇩</span>CSV für Excel</button>
+<button data-nav="bk"><span class="ic">☁</span>Sicherung speichern</button>
+<h4>Konto &amp; Sicherheit</h4>
+<button data-nav="sec:acct"><span class="ic">👤</span>Konto</button>
+<button data-nav="sec:pushCard"><span class="ic">🔔</span>Push-Mitteilungen</button>
+<button data-nav="sec:pinInfo"><span class="ic">🔒</span>App-Sperre (PIN)</button>
+</nav><div class="drbg" data-nav="close"></div></div>
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
 <div id="auth" hidden><div class="au"><img class="logo" src="apple-touch-icon.png" alt=""><h1 id="auT">Anmelden</h1><div class="sub">Bagger-Logbuch</div><div id="auB"></div></div></div>
@@ -459,16 +527,39 @@ function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date
 function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
 function saldo(c,I){let s=c.s0||0;const td=dstr(new Date());for(let d=zStart(c);d<=td;d=addD(d,1))s+=dayRow(d,c,I).diff;return s}
 function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,rest:c.ul+(c.rest||0)-t-pl}}
-function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td);let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
-  for(let i=0;i<7;i++){const d=addD(mo,i),r=dayRow(d,c,I);wi+=r.ist+r.cr;ws+=sollD(d,c)}
-  const s=saldo(c,I),u=urlaub(c),a=absOn(td),h=holName(td,c);
-  $('#zeitCard').innerHTML=`${a||h?`<div class="note" style="margin-bottom:8px"><b>Heute: ${esc(a?a.typ+(a.half?' (halber Tag)':''):h)}</b></div>`:''}
-  <div class="zs"><div><span>Gleitzeitkonto</span><b class="${s<-0.004?'neg':'pos'}">${fh(s)}</b></div>
-  <div><span>Diese Woche</span><b>${hm(wi)}<small> / ${hm(ws)}</small></b></div>
-  <div><span>Urlaub frei ${new Date().getFullYear()}</span><b>${f1(u.rest)}<small> Tage</small></b>${u.pl?`<span>${f1(u.pl)} verplant</span>`:''}</div></div>
-  ${c.mod6?`<div class="note" style="margin-top:8px">Freier Tag diese Woche: <b>${fw?pdate(fw).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'}):fw===null?'keiner':'noch nicht gewählt'}</b> <button class="x" data-z="frei">ändern</button></div>`:''}
-  <div class="row"><button class="btn ghost sm" data-z="abs">Urlaub / Abwesenheit</button><button class="btn ghost sm" data-z="konto">Zeitkonto</button><button class="btn ghost sm" data-z="set">Einstellungen</button></div>`}
-function absForm(){const td=dstr(new Date());openSheet(`<h2>Abwesenheit eintragen</h2><form class="f"><label>Art<select name="typ">${ABS.map(x=>`<option>${x}</option>`).join('')}</select></label>
+const ABK={Urlaub:'Urlaub',Krank:'Krank',Gleittag:'Gleit',Feiertag:'Feiert.',Sonstiges:'Sonst.',Frei:'Frei'};
+const liveH=()=>{const r=run();return r&&dstr(new Date(r.start))===dstr(new Date())?Math.max(0,(Date.now()-r.start-pauseMs(r))/36e5):0};
+function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),lv=liveH();let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
+  document.body.classList.toggle('mod6',!!c.mod6);
+  for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
+  const sal=saldo(c,I),u=urlaub(c),n=c.mod6||c.days.includes(6)?6:5,WS=['Mo','Di','Mi','Do','Fr','Sa','So'];
+  $('#kpis').innerHTML=`<button class="kpi" data-z="konto"><span>Gleitzeitkonto</span><b class="${sal<-0.004?'neg':'pos'}">${fh(sal)}</b><small>Stand bis gestern + heute</small></button>
+  <button class="kpi" data-z="konto"><span>Diese Woche</span><b>${hm(wi+lv)}</b><small>von ${hm(ws)} h Soll</small></button>
+  <button class="kpi" data-z="abs"><span>Urlaub frei ${new Date().getFullYear()}</span><b>${f1(u.rest)}</b><small>${u.pl?f1(u.pl)+' Tage verplant':'Tage · antippen zum Eintragen'}</small></button>
+  ${c.mod6?`<button class="kpi" data-z="frei"><span>Freier Tag</span><b>${fw?WS[(pdate(fw).getDay()+6)%7]+' '+pdate(fw).getDate()+'.':fw===null?'keiner':'wählen'}</b><small>diese Woche · antippen zum Ändern</small></button>`
+   :`<button class="kpi" data-z="set"><span>Stempelzeiten</span><b>${esc(c.sb)}–${esc(c.se)}</b><small>${c.sp} min Pause${c.auto?' · automatisch':''}</small></button>`}`;
+  let cells='';for(let i=0;i<n;i++){const d=addD(mo,i),rr=dayRow(d,c,I),a=absOn(d),h=holName(d,c),fut=d>td,isT=d===td,run_=isT&&lv>0,sd=sollD(d,c);
+    const val=a?ABK[a.typ]||a.typ:h?'Feiert.':run_?hm(rr.ist+lv):rr.ist?hm(rr.ist):fut?(sd?hm(sd):'–'):(sd?'0:00':'–');
+    const bar=run_?'run':!fut&&(rr.ist||sd)&&!(a&&a.typ==='Frei')?(rr.diff<-0.004&&!isT?'neg':'ok'):'';
+    cells+=`<button class="wcell${isT?' t':''}${a||h||!sd&&!rr.ist?' off':''}${fut?' fut':''}" data-dedit="${d}"><small>${WS[i]}</small><small>${pdate(d).getDate()}.</small><b>${esc(val)}</b><i class="${bar}"></i></button>`}
+  $('#zeitCard').innerHTML=`<div class="wstrip" style="--n:${n}">${cells}</div>
+  <div class="row"><button class="btn ghost sm" data-z="abs">Urlaub / Abwesenheit</button><button class="btn ghost sm" data-z="konto">Zeitkonto</button><button class="btn ghost sm" data-z="set">Einstellungen</button></div>`;
+  $('#quick').innerHTML=[['fuel','⛽','Tanken'],['tab:heute','✓','Kontrolle'],['shift','＋','Nachtragen'],['abs','🌴','Urlaub'],['konto','±','Zeitkonto'],['pdf','⎙','Wochen-PDF'],['mach','🚜','Geräte'],['menu','☰','Alles']].map(([k,i,l])=>`<button class="qa" data-nav="${k}"><span>${i}</span>${l}</button>`).join('')}
+function dayEdit(d){const c=zc(),sh=all('shift').filter(e=>e.date===d).sort((a,b)=>a.start.localeCompare(b.start)),a=absOn(d),h=holName(d,c),rr=dayRow(d,c,istMap());
+  openSheet(`<h2>${pdate(d).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})}</h2><form class="f">
+  <div class="zs"><div><span>Soll</span><b>${hm(sollD(d,c))}</b></div><div><span>Ist</span><b>${hm(rr.ist+rr.cr)}</b></div><div><span>±</span><b class="${rr.diff<-0.004?'neg':'pos'}">${d>dstr(new Date())?'–':fh(rr.diff)}</b></div></div>
+  ${h?`<div class="note">Feiertag: ${esc(h)}</div>`:''}
+  ${a?`<div class="card" style="margin:0"><b>${esc(a.typ==='Frei'?'Freier Tag':a.typ)}</b>${a.half?' (halber Tag)':''} <button type="button" class="x" data-xabs="1">entfernen</button></div>`:''}
+  <div class="card list" style="margin:0">${sh.length?sh.map(e=>`<div class="it"><div><b>${esc(e.start)}–${esc(e.end)}</b><div class="s">${e.pause||0} min Pause${e.auto?' · automatisch':''}${e.m?' · '+esc(mName(e.m)):''}</div></div><div class="v">${f1(shiftHours(e))} h<br><button type="button" class="x" data-es="${esc(e.id)}">ändern</button> <button type="button" class="x" data-ds="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Keine Schicht an diesem Tag.</div>'}</div>
+  <div class="row"><button type="button" class="btn y" data-add="1">${sh.length?'Weitere Schicht':'Schicht eintragen'}</button>${a?'':'<button type="button" class="btn ghost" data-ab="1">Abwesenheit</button>'}</div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+  const q=x=>sheet.querySelectorAll(x);
+  q('[data-es]').forEach(b=>b.addEventListener('click',()=>shiftForm({...S.get(b.dataset.es)})));
+  q('[data-ds]').forEach(b=>b.addEventListener('click',()=>{const old=S.get(b.dataset.ds);del(b.dataset.ds);toast('Schicht gelöscht',()=>put(old));dayEdit(d)}));
+  q('[data-add]').forEach(b=>b.addEventListener('click',()=>shiftForm({add:1,date:d,start:c.sb,end:c.se,pause:c.sp,m:(curM()||{}).id})));
+  q('[data-ab]').forEach(b=>b.addEventListener('click',()=>absForm(d)));
+  q('[data-xabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+d);toast('Abwesenheit entfernt');dayEdit(d)}))}
+function absForm(pre){const td=typeof pre==='string'?pre:dstr(new Date());openSheet(`<h2>Abwesenheit eintragen</h2><form class="f"><label>Art<select name="typ">${ABS.map(x=>`<option>${x}</option>`).join('')}</select></label>
   <div class="g2"><label>Von<input type="date" name="von" value="${td}" required></label><label>Bis<input type="date" name="bis" value="${td}" required></label></div>
   <label class="cb"><input type="checkbox" name="half"> Halber Tag</label>
   <p class="note">Freie Tage und Feiertage werden übersprungen. Urlaub, Krank und Sonstiges zählen als erfüllte Sollzeit. Ein Gleittag geht vom Gleitzeitkonto ab.</p>${btns('Speichern')}</form>`,
@@ -482,13 +573,14 @@ function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kM
     if(!r.soll&&!r.ist&&!r.a&&!r.h&&!sollD(d,c))continue;
     if(!fut&&!pre){ts+=r.soll;ti+=r.ist+r.cr;tdf+=r.diff}
     const info=[r.h||'',r.a?`${r.a.typ}${r.a.half?' ½':''} <button type="button" class="x" data-dabs="${d}">entfernen</button>`:''].filter(Boolean).join(' · ');
-    rows+=`<tr class="${fut||pre?'fut':''}"><td>${pdate(d).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</td><td>${info}</td><td>${hm(r.soll)}</td><td>${r.ist?hm(r.ist):''}</td><td class="${r.diff<-0.004?'neg':'pos'}">${fut||pre?'':fh(r.diff)}</td></tr>`}
+    rows+=`<tr class="${fut||pre?'fut':''}"><td><button type="button" class="x" data-kd="${d}">${pdate(d).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</button></td><td>${info}</td><td>${hm(r.soll)}</td><td>${r.ist?hm(r.ist):''}</td><td class="${r.diff<-0.004?'neg':'pos'}">${fut||pre?'':fh(r.diff)}</td></tr>`}
   openSheet(`<form class="f"><div class="daynav" style="margin:0"><button type="button" class="btn ghost sm" data-km="-1" aria-label="Vormonat">‹</button><h2 style="margin:0;text-align:center">${pdate(first).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h2><button type="button" class="btn ghost sm" data-km="1" aria-label="Folgemonat">›</button></div>
   <div class="zs"><div><span>Soll (bis heute)</span><b>${hm(ts)}</b></div><div><span>Ist inkl. Urlaub/Krank</span><b>${hm(ti)}</b></div><div><span>Monat ±</span><b class="${tdf<-0.004?'neg':'pos'}">${fh(tdf)}</b></div></div>
   <div class="note">Gleitzeitkonto gesamt: <b>${fh(saldo(c,I))} h</b> · gezählt ab ${pdate(zs).toLocaleDateString('de-DE')}</div>
   <div class="scroll"><table class="kt"><thead><tr><th>Tag</th><th>Info</th><th>Soll</th><th>Ist</th><th>±</th></tr></thead><tbody>${rows||'<tr><td colspan="5">Keine Arbeitstage</td></tr>'}</tbody></table></div>
   <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
   sheet.querySelectorAll('[data-km]').forEach(b=>b.addEventListener('click',()=>{const dt=new Date(y,m-1+(+b.dataset.km),1);kMon=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}`;kontoView()}));
+  sheet.querySelectorAll('[data-kd]').forEach(b=>b.addEventListener('click',()=>dayEdit(b.dataset.kd)));
   sheet.querySelectorAll('[data-dabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+b.dataset.dabs);toast('Abwesenheit entfernt');kontoView()}))}
 function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – deine Arbeitszeit':'Arbeitszeit'}</h2><form class="f">
   ${first?'<p class="note">Einmal ausfüllen – danach läuft die Zeiterfassung automatisch. Alles lässt sich später unter „Meine Zeit › Einstellungen“ ändern.</p>':''}
@@ -506,7 +598,7 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
   d=>{const mod6=d.wm==='6',days=mod6?[1,2,3,4,5,6]:[1,2,3,4,5],auto=!!d.auto;
     if(tmin(d.se)<=tmin(d.sb)){toast('Arbeitsende muss nach Arbeitsbeginn liegen');return false}
     put({id:'zeit',kind:'zcfg',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
-    if(auto&&(!S.get('auto')||!c.auto))put({id:'auto',kind:'autost',until:addD(dstr(new Date()),-1),runDay:'',ts:Date.now()},true);
+    if(auto){const td0=dstr(new Date()),st0=d.start&&d.start<td0?d.start:td0,A0=S.get('auto');if(!A0||!c.auto||!c.setup)put({id:'auto',kind:'autost',v:2,until:addD(st0<addD(td0,-31)?addD(td0,-31):st0,-1),runDay:A0&&A0.runDay||'',ts:Date.now()},true)}
     if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
     render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
   const f=sheet.querySelector('form'),calc=()=>{const v=n=>f.elements.namedItem(n).value,brut=(tmin(v('se'))-tmin(v('sb')))/60,sp=parseInt(v('sp'))||0,net=brut-sp/60,wd=5,wh=num(v('wh'))||0,diff=net*wd-wh;
@@ -527,14 +619,21 @@ function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(
   sheet.querySelector('[data-close]').addEventListener('click',()=>{try{localStorage.setItem(LS+'-fwskip',dstr(new Date()))}catch(e){}})}
 function maybeFree(){const c=zc();if(!c.setup||!c.mod6||!$('#ov').hidden||!$('#auth').hidden)return;const td=dstr(new Date()),wd=pdate(td).getDay();let skip=null;try{skip=localStorage.getItem(LS+'-fwskip')}catch(e){}if(skip===td)return;
   const mo=monday(td),nx=addD(mo,7);if(freeOf(mo)===undefined&&wd>=1&&wd<=5)return freeForm(mo);if((wd===6||wd===0)&&freeOf(nx)===undefined)return freeForm(nx)}
+function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeof me!=='undefined'&&me&&me.email;$('#drUser').textContent=u||'AWA Warden';const v=(document.querySelector('.tab[aria-selected=true]')||{}).dataset;D.querySelectorAll('[data-nav^="tab:"]').forEach(b=>b.classList.toggle('cur',v&&b.dataset.nav==='tab:'+v.v));return}
+  D.hidden=true;if(k==='close')return;const td=dstr(new Date());
+  if(k.startsWith('tab:')){document.querySelector(`.tab[data-v=${k.slice(4)}]`).click();return}
+  if(k.startsWith('sec:')){document.querySelector('.tab[data-v=verlauf]').click();setTimeout(()=>{const el=$('#'+k.slice(4));if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},60);return}
+  ({shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)$('#drawer').hidden=true});
 function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
 // ----- Automatische Schicht -----
 function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
   let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
+  if(A.v!==2){const st=c.start&&c.start<td?c.start:td;A={...A,v:2,until:[addD(st,-1),addD(td,-32)].sort()[1]<A.until?[addD(st,-1),addD(td,-32)].sort()[1]:A.until}}
   const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=()=>{const m=curM();return m?m.id:null};
   const mk=(d,st)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(),date:d,start:st||c.sb,end:c.se,pause:c.sp,auto:true,note:'automatisch'},true)};
   // verpasste Tage (App war zu) nachtragen, höchstens 14 Tage zurück
-  let d0=A.until&&A.until>=addD(td,-15)?addD(A.until,1):addD(td,-14);
+  let d0=A.until&&A.until>=addD(td,-32)?addD(A.until,1):addD(td,-31);
   for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)));del('run')}else if(A.runDay!==d)mk(d)}
   if(A.until<addD(td,-1))A.until=addD(td,-1);
   // heute
@@ -547,15 +646,30 @@ function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const 
       else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2},true)}}
   else if(!r&&A.until<td&&A.runDay!==td&&!free(td)&&!hasShift(td)){
     if(nm>=sem){mk(td);A.until=td}
-    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm:0,ps:null,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
+    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm,ps,ap,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
   if(JSON.stringify(A)!==A0)put({...A,ts:Date.now()},true);render()}
 function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date());
   const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
   const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
-  $('#shiftCard').innerHTML=r?`<div class="shbig" id="dashClock"></div><div class="s note" id="dashSub"></div>${sitSel}
+  const c=zc(),tdS=all('shift').filter(e=>e.date===td).sort((a,b)=>a.start.localeCompare(b.start)),aT=absOn(td),hT=holName(td,c),nm=new Date().getHours()*60+new Date().getMinutes();
+  const prog=(a,b,x)=>Math.max(0,Math.min(100,(x-a)/Math.max(1,b-a)*100)),dl=`<span class="note">${esc(pdate(td).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'}))}</span>`;
+  const pmark=c.ps&&c.sp?`<u style="left:${prog(tmin(c.sb),tmin(c.se),tmin(c.ps))}%;width:${c.sp/Math.max(1,tmin(c.se)-tmin(c.sb))*100}%"></u>`:'';
+  if(r){const st=new Date(r.start),stm=st.getHours()*60+st.getMinutes(),pm=Math.round(pauseMs(r)/60000);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st${r.ps?' p':''}">${r.ps?'Pause':'Schicht läuft'}${r.auto?' · automatisch':''}</span>${dl}</div>
+    <div class="shbig" id="dashClock"></div><div class="dprog"><i style="width:${prog(stm,tmin(c.se),nm)}%"></i>${pmark}</div><div class="dpl"><span>${tstr(st)}</span><span>${esc(c.se)}</span></div>
+    <div class="tchips"><button class="tchip" id="editRun"><span>Beginn</span><b>${tstr(st)}</b></button><button class="tchip" id="editPause"><span>Pause</span><b>${pm} min</b></button><button class="tchip" id="stopChip"><span>Ende${r.auto?' (auto)':''}</span><b>${esc(c.se)}</b></button></div>
+    <div class="s note" id="dashSub"></div>${sitSel}
     <div class="row"><button class="btn ${r.ps?'y':'ghost'}" id="pauseBtn">${r.ps?'Pause beenden':'Pause starten'}</button><button class="btn" id="stop">Schicht beenden</button></div>
-    <div class="row" style="margin-top:4px"><button class="lnk" id="editRun">Start ändern</button><button class="lnk" id="cancelRun">Verwerfen</button></div>`
-   :`<div class="note">${hToday?`Heute erfasst: ${f1(hToday)} h ${all('shift').filter(e=>e.date===td).map(e=>`<button class="x" data-eshift="${esc(e.id)}">${esc(e.start)}–${esc(e.end)} ändern</button>`).join(' ')}`:'Ein Tipp startet die Schicht jetzt – Uhrzeit kannst du danach ändern.'}</div><div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-open="shift">Nachtragen</button></div>`;
+    <div class="row" style="margin-top:4px"><button class="lnk" id="cancelRun">Verwerfen</button><button class="lnk" data-dedit="${td}">Ganzen Tag bearbeiten</button></div>`}
+  else if(tdS.length){const e=tdS[tdS.length-1],tot=tdS.reduce((x,y)=>x+shiftHours(y),0);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st off">Schicht erledigt${e.auto?' · automatisch':''}</span>${dl}</div>
+    <div class="shbig">${hm(tot)} h</div><div class="tchips"><button class="tchip" data-eshift="${esc(tdS[0].id)}"><span>Beginn</span><b>${esc(tdS[0].start)}</b></button><button class="tchip" data-eshift="${esc(e.id)}"><span>Pause</span><b>${tdS.reduce((x,y)=>x+(y.pause||0),0)} min</b></button><button class="tchip" data-eshift="${esc(e.id)}"><span>Ende</span><b>${esc(e.end)}</b></button></div>
+    <div class="row"><button class="btn ghost" data-dedit="${td}">Tag bearbeiten</button><button class="btn ghost" id="startRun">Neue Schicht</button></div>`}
+  else{const off=aT||hT||!sollD(td,c),before=c.auto&&c.setup&&!off&&nm<tmin(c.sb);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st off">${off?esc(aT?(aT.typ==='Frei'?'Heute frei':aT.typ):hT||'Kein Arbeitstag'):before?'Startet automatisch um '+esc(c.sb):'Keine Schicht'}</span>${dl}</div>
+    <div class="shbig">${off?'Frei':before?esc(c.sb)+'–'+esc(c.se):'0:00 h'}</div>
+    <div class="note">${before?`Pause ab ${esc(c.ps||'–')} · ${c.sp} min. Früher angefangen? Einfach jetzt starten.`:'Ein Tipp startet die Schicht jetzt – die Uhrzeit kannst du danach ändern.'}</div>
+    <div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-dedit="${td}">Nachtragen</button></div>`}
   renderTodo(r);
   const al=[];for(const m of M){const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
   $('#alerts').innerHTML=al.join('');
@@ -622,7 +736,7 @@ function fuelForm(){if(!curM())return machForm();setTimeout(()=>sheet.querySelec
   <label>Notiz<input name="note" placeholder="optional"></label>${btns('Speichern')}</form>`,
   d=>{const l=num(d.liter);if(l==null){toast('Bitte Liter HVO angeben');return false}put({id:nid(),kind:'fuel',m:curM().id,date:d.date,time:d.time,liter:l,adblue:num(d.adblue),bst:num(d.bst),note:d.note.trim()});toast('Tanken gespeichert')})}
 
-function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
+function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre&&!p.add?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
   <div class="g2"><label>Gerät<select name="m"><option value="">– ohne Gerät –</option>${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
   <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
   <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
@@ -631,7 +745,7 @@ function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=
   d=>{const e={id:p.id||nid(),kind:'shift',m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
     {const need=arbzgPause(shiftHours(e));if(e.pause<need)toast('Hinweis: Laut Arbeitszeitgesetz mind. '+need+' min Pause')}
-    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id&&!p.add)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
   const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
 
 function startForm(){const R=run(),cm=(R&&R.m&&S.get(R.m))||curM(),D=day(dstr(new Date()));openSheet(`<h2>${R?'Schicht bearbeiten':'Schicht starten'}</h2><form class="f">${timeIn('t','Beginn',tstr(R?new Date(R.start):new Date()),1)}
@@ -758,10 +872,15 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.done)doneForm(t.dataset.done);
   else if(t.dataset.del){const old=S.get(t.dataset.del);del(t.dataset.del);toast('Gelöscht',old?()=>put(old):null)}
   else if(t.dataset.z)({abs:absForm,konto:kontoView,set:()=>zeitSet(),frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
+  else if(t.dataset.dedit)dayEdit(t.dataset.dedit);
+  else if(t.dataset.nav)nav(t.dataset.nav);
+  else if(t.id==='menuBtn')nav('menu');
+  else if(t.id==='stopChip')$('#stop').click();
+  else if(t.id==='editPause'){const R=run();openSheet(`<h2>Pause heute</h2><form class="f"><label>Pause in Minuten<input name="pm" inputmode="numeric" value="${Math.round(pauseMs(R)/60000)}"></label><p class="note">Die automatische Pause wird dann nicht mehr zusätzlich abgezogen.</p>${btns('Speichern')}</form>`,d=>{const R2=run();if(R2)put({...R2,pm:(parseInt(d.pm)||0)*60000,ps:null,ap:2});toast('Pause gespeichert')})}
   else if(t.dataset.eshift){const e=S.get(t.dataset.eshift);if(e)shiftForm({...e})}
   else if(t.id==='startRun'){const m=curM();put({id:'run',kind:'run',m:m?m.id:null,start:Date.now(),pm:0,ps:null,bst0:null});toast('Schicht läuft seit '+tstr(new Date()),()=>del('run'))}
   else if(t.id==='editRun')startForm();
-  else if(t.id==='pauseBtn'){const r=run();if(r.ps)put({...r,pm:(r.pm||0)+Date.now()-r.ps,ps:null});else{put({...r,ps:Date.now()});toast('Pause läuft')}}
+  else if(t.id==='pauseBtn'){const r=run();if(r.ps)put({...r,pm:(r.pm||0)+Date.now()-r.ps,ps:null,ap:2});else{put({...r,ps:Date.now(),ap:2});toast('Pause läuft')}}
   else if(t.dataset.todo){const k=t.dataset.todo,m=t.dataset.m,td=dstr(new Date());
     if(k==='bst'){const b=num($('#tdBst').value);if(b==null){$('#tdBst').focus();return}const D=day(td,m);saveDay({...D,bst:b,drv:D.drv??drv});toast('Bst. '+f1(b)+' eingetragen')}
     else if(k==='allok'){const D=day(td,m),c={};DAILY.forEach(([x])=>c[x]=true);saveDay({...D,chk:c,drv:D.drv??drv});toast('Abfahrtskontrolle abgehakt',()=>saveDay(D))}
