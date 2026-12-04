@@ -248,7 +248,7 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 #drawer{position:fixed;inset:0;z-index:45;display:grid;grid-template-columns:min(84vw,330px) 1fr}#drawer[hidden]{display:none}
 .dr{background:light-dark(rgba(246,249,247,.94),rgba(12,25,19,.92));backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);overflow:auto;padding:max(18px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom));border-right:1px solid var(--stroke);animation:drin .24s ease-out;box-shadow:20px 0 60px rgba(0,0,0,.35)}
 @keyframes drin{from{transform:translateX(-100%)}to{transform:none}}
-.drbg{background:rgba(0,0,0,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+.drbg{cursor:pointer;-webkit-tap-highlight-color:transparent;transition:opacity .2s;background:rgba(0,0,0,.4);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
 .drhead{display:flex;align-items:center;gap:12px;padding:4px 6px 14px}
 .drhead img{width:44px;height:44px;border-radius:12px}.drhead div{flex:1;min-width:0;display:grid}.drhead small{color:var(--mut);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .drx{width:36px;height:36px;border-radius:50%;border:0;background:var(--glass2);color:var(--ink);font-size:14px;cursor:pointer}
@@ -390,6 +390,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 <button data-nav="plan"><span class="ic">📷</span>Dienstplan per Foto</button>
 <button data-nav="frei" class="mod6only"><span class="ic">☀</span>Freier Tag diese Woche</button>
 <button data-nav="set"><span class="ic">⏱</span>Arbeitszeit &amp; Stempelzeiten</button>
+<button data-nav="eintritt"><span class="ic">📅</span>Im Betrieb seit</button>
 <button data-nav="pay"><span class="ic">💶</span>Gehalt &amp; Einstufung</button>
 <h4>Geräte</h4>
 <button data-nav="fuel"><span class="ic">⛽</span>Tanken eintragen</button>
@@ -738,14 +739,44 @@ function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(
 function maybeFree(){const c=zc();if(!c.setup||!c.mod6||!$('#ov').hidden||!$('#auth').hidden)return;const td=dstr(new Date()),wd=pdate(td).getDay();let skip=null;try{skip=localStorage.getItem(LS+'-fwskip')}catch(e){}if(skip===td)return;
   const mo=monday(td),nx=addD(mo,7);if(freeOf(mo)===undefined&&wd>=1&&wd<=5)return freeForm(mo);if((wd===6||wd===0)&&freeOf(nx)===undefined)return freeForm(nx)}
 function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeof me!=='undefined'&&me&&me.email;$('#drUser').textContent=u||zc().name||'Schicht · Maschine · Zeit';const v=(document.querySelector('.tab[aria-selected=true]')||{}).dataset;D.querySelectorAll('[data-nav^="tab:"]').forEach(b=>b.classList.toggle('cur',v&&b.dataset.nav==='tab:'+v.v));return}
-  D.hidden=true;if(k==='close')return;const td=dstr(new Date());
+  if(k==='close'){drClose();return}D.hidden=true;D.querySelector('.dr').style.cssText='';D.querySelector('.drbg').style.cssText='';const td=dstr(new Date());
   if(k.startsWith('tab:')){document.querySelector(`.tab[data-v=${k.slice(4)}]`).click();return}
   if(k.startsWith('sec:')){document.querySelector('.tab[data-v=verlauf]').click();setTimeout(()=>{const el=$('#'+k.slice(4));if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},60);return}
   if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
     sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
-  ({plan:rosterForm,pay:payForm,shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)$('#drawer').hidden=true});
+  ({eintritt:eintrittForm,plan:rosterForm,pay:payForm,shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)drClose()});
+// Eintrittsdatum: eigener Menüpunkt, gespeichert bei den Arbeitszeiten (nicht beim Gehalt)
+function eintrittForm(){const c=zc();
+  openSheet(`<h2>Im Betrieb seit</h2><form class="f"><label>Eintrittsdatum<input type="date" name="eintritt" value="${esc(c.eintritt||'')}"></label><div class="note" id="eiHint"></div>
+  <p class="note">Wird für das Zeitkonto (vorher kein Soll), den anteiligen Urlaub im Eintrittsjahr und die Betriebszugehörigkeit genutzt.</p>${btns('Speichern')}</form>`,d=>{
+    const z=S.get('zeit')||{id:'zeit',kind:'zcfg'},e=d.eintritt||'';const n={...z,eintritt:e,ts:Date.now()};if(e&&n.start&&n.start<e)n.start=e;put(n,true);render();toast(e?'Im Betrieb seit '+pdate(e).toLocaleDateString('de-DE'):'Eintrittsdatum entfernt')});
+  const f=sheet.querySelector('form'),h=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#eiHint').textContent=!e?'':e>dstr(new Date())?'Liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({...zc(),eintritt:e},y)} Tage`:'')};f.eintritt.addEventListener('input',h);h()}
+// Menü: wischen zum Öffnen/Schließen, Tipp daneben schließt
+function drClose(){const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');if(D.hidden)return;
+  N.style.animation='none';N.style.transition='transform .2s ease-in';N.style.transform='translateX(-105%)';B.style.opacity='0';
+  setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}
+$('#drawer .drbg').addEventListener('click',drClose);
+(()=>{const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');let g=null;
+  const busy=()=>!$('#ov').hidden||!$('#auth').hidden||(document.getElementById('lock')&&!$('#lock').hidden);
+  const noSwipe=t=>t.closest('input,select,textarea,canvas,[data-noswipe],.sheet');
+  const set=x=>{const w=N.offsetWidth||300;x=Math.max(-w,Math.min(0,x));N.style.transform=`translateX(${x}px)`;B.style.opacity=String(1+x/w)};
+  document.addEventListener('touchstart',e=>{if(e.touches.length!==1){g=null;return}const t=e.touches[0];
+    if(D.hidden){if(busy()||noSwipe(e.target)||t.clientX>innerWidth*.4){g=null;return}g={m:'open',x:t.clientX,y:t.clientY,t:Date.now(),on:0}}
+    else g={m:'close',x:t.clientX,y:t.clientY,t:Date.now(),on:0}},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+    if(!g.on){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){g=null;return}
+      if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.3)return;
+      if(g.m==='open'&&dx<0||g.m==='close'&&dx>0){g=null;return}
+      g.on=1;g.x=t.clientX;g.w=N.offsetWidth||300;if(g.m==='open'){nav('menu');N.style.animation='none'}N.style.transition='none';B.style.transition='none'}
+    e.preventDefault();const d=t.clientX-g.x;g.d=d;g.v=d/Math.max(1,Date.now()-g.t);set(g.m==='open'?d-g.w:d)},{passive:false});
+  const end=()=>{if(!g||!g.on){g=null;return}const w=g.w,d=g.d||0,fast=Math.abs(g.v||0)>.45;
+    const open=g.m==='open'?(d>w*.35||fast&&d>20):!(-d>w*.35||fast&&d<-20);g=null;
+    N.style.transition='transform .2s ease-out';B.style.transition='opacity .2s';
+    if(open){N.style.transform='translateX(0)';B.style.opacity='1';setTimeout(()=>{N.style.cssText='';B.style.cssText='';N.style.animation='none'},210)}
+    else{N.style.transform='translateX(-105%)';B.style.opacity='0';setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}};
+  document.addEventListener('touchend',end);document.addEventListener('touchcancel',end)})();
 function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
 // ----- Automatische Schicht -----
 function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
