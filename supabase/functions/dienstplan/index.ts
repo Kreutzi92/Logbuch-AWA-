@@ -10,7 +10,13 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
-const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Dienst-Schlüssel: alte Projekte haben SUPABASE_SERVICE_ROLE_KEY, neue SUPABASE_SECRET_KEYS (JSON)
+function secretKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return m.default ?? Object.values(m)[0] as string; } catch { return ""; }
+}
+const SRK = secretKey();
 const LIMIT = Number(Deno.env.get("ROSTER_DAILY_LIMIT") ?? "15");
 const admin = createClient(URL_, SRK, { auth: { persistSession: false } });
 const client = new Anthropic(); // liest ANTHROPIC_API_KEY

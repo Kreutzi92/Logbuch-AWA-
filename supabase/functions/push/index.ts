@@ -5,7 +5,13 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!;
-const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+// Dienst-Schlüssel: alte Projekte haben SUPABASE_SERVICE_ROLE_KEY, neue SUPABASE_SECRET_KEYS (JSON)
+function secretKey(): string {
+  const legacy = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacy) return legacy;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return m.default ?? Object.values(m)[0] as string; } catch { return ""; }
+}
+const SRK = secretKey();
 const CRON = Deno.env.get("CRON_SECRET") ?? "";
 webpush.setVapidDetails(
   Deno.env.get("VAPID_SUBJECT") ?? "https://kreutzi92.github.io/Schichtwerk/",
