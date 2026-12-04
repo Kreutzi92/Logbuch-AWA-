@@ -434,21 +434,24 @@ function render(){
   $('#fuelList').innerHTML=fl.length?fl.map((e,i)=>{const prev=fl.slice(i+1).find(p=>p.bst!=null);const diff=prev&&e.bst!=null?e.bst-prev.bst:null;
     return `<div class="it"><div>${esc(fde(e.date))} ${esc(e.time||'')}<div class="s">bei ${f1(e.bst)} Bst.${diff!=null?` · ${f1(diff)} Bst. seit letztem Tanken`:''}${diff>0&&e.liter?` · ${f1(e.liter/diff)} l/Bst.`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`}).join(''):'<div class="empty">Für dieses Gerät noch nicht getankt.</div>';
   const sl=all('shift').sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
-  $('#shiftList').innerHTML=sl.length?sl.map(e=>`<div class="it"><div>${esc(fde(e.date))}<div class="s">${esc(mName(mOf(e)))} · ${esc(e.start)}–${esc(e.end)}${e.pause?` · ${esc(e.pause)} min Pause`:''}${e.bst0!=null&&e.bst1!=null?` · Bst. ${f1(e.bst0)} → ${f1(e.bst1)}`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">${f1(shiftHours(e))} h<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Schicht erfasst.</div>';
+  $('#shiftList').innerHTML=sl.length?sl.map(e=>`<div class="it"><div>${esc(fde(e.date))}<div class="s">${esc(mName(mOf(e)))} · ${esc(e.start)}–${esc(e.end)}${e.pause?` · ${esc(e.pause)} min Pause`:''}${e.bst0!=null&&e.bst1!=null?` · Bst. ${f1(e.bst0)} → ${f1(e.bst1)}`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">${f1(shiftHours(e))} h${e.auto?'<div class="s">automatisch</div>':''}<button class="x" data-eshift="${esc(e.id)}">ändern</button> <button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Schicht erfasst.</div>';
   const ml=mine('maint').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),tn=id=>(T.find(t=>t.id===id)||{name:id}).name;
   $('#maintList').innerHTML=ml.length?ml.slice(0,200).map(e=>`<div class="it"><div>${esc(tn(e.task))}<div class="s">${esc(fde(e.date))} ${esc(e.time||'')}${e.bst!=null?' · '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v"><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch nichts eingetragen.</div>';
 }
 // ----- Zeitkonto: Soll/Ist, Gleitzeit, Urlaub -----
-const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'06:00',se:'14:30',sp:30};
+const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'07:45',se:'17:15',sp:45,ps:'12:30',mod6:false,auto:true,setup:false};
+const perDay=c=>c.wh/Math.max(1,c.mod6?5:c.days.length);
+const addMin=(t,n)=>{const[h,m]=t.split(':').map(Number),x=((h*60+m+n)%1440+1440)%1440;return pad(Math.floor(x/60))+':'+pad(x%60)};
+const tmin=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+m};
 const zc=()=>({...ZD,...(S.get('zeit')||{})});
 const ABS=['Urlaub','Krank','Gleittag','Feiertag','Sonstiges'];
 function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return dstr(new Date(y,Math.floor(n/31)-1,n%31+1))}
 const HC={};function hol(y){if(HC[y])return HC[y];const o=easter(y);return HC[y]={[`${y}-01-01`]:'Neujahr',[addD(o,-2)]:'Karfreitag',[addD(o,1)]:'Ostermontag',[`${y}-05-01`]:'Tag der Arbeit',[addD(o,39)]:'Christi Himmelfahrt',[addD(o,50)]:'Pfingstmontag',[addD(o,60)]:'Fronleichnam',[`${y}-10-03`]:'Tag der Deutschen Einheit',[`${y}-11-01`]:'Allerheiligen',[`${y}-12-25`]:'1. Weihnachtstag',[`${y}-12-26`]:'2. Weihnachtstag'}}
 const holName=(d,c)=>c.fs==='NRW'?hol(+d.slice(0,4))[d]||null:null;
 const isWork=(d,c)=>c.days.includes(pdate(d).getDay())&&!holName(d,c);
-const sollD=(d,c)=>isWork(d,c)?c.wh/Math.max(1,c.days.length):0;
+const sollD=(d,c)=>isWork(d,c)&&!(absOn(d)&&absOn(d).typ==='Frei')?perDay(c):0;
 const absOn=d=>S.get('a-'+d);
-const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag')return 0;return (c.wh/Math.max(1,c.days.length))*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
+const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag'||a.typ==='Frei')return 0;return perDay(c)*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
 function istMap(){const M={};for(const e of all('shift'))M[e.date]=(M[e.date]||0)+shiftHours(e);return M}
 const fh=h=>{const m=Math.round(Math.abs(h)*60);return (h<-0.004?'−':'+')+Math.floor(m/60)+':'+pad(m%60)};
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
@@ -456,13 +459,14 @@ function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date
 function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
 function saldo(c,I){let s=c.s0||0;const td=dstr(new Date());for(let d=zStart(c);d<=td;d=addD(d,1))s+=dayRow(d,c,I).diff;return s}
 function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,rest:c.ul+(c.rest||0)-t-pl}}
-function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td);let wi=0,ws=0;
+function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td);let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
   for(let i=0;i<7;i++){const d=addD(mo,i),r=dayRow(d,c,I);wi+=r.ist+r.cr;ws+=sollD(d,c)}
   const s=saldo(c,I),u=urlaub(c),a=absOn(td),h=holName(td,c);
   $('#zeitCard').innerHTML=`${a||h?`<div class="note" style="margin-bottom:8px"><b>Heute: ${esc(a?a.typ+(a.half?' (halber Tag)':''):h)}</b></div>`:''}
   <div class="zs"><div><span>Gleitzeitkonto</span><b class="${s<-0.004?'neg':'pos'}">${fh(s)}</b></div>
   <div><span>Diese Woche</span><b>${hm(wi)}<small> / ${hm(ws)}</small></b></div>
   <div><span>Urlaub frei ${new Date().getFullYear()}</span><b>${f1(u.rest)}<small> Tage</small></b>${u.pl?`<span>${f1(u.pl)} verplant</span>`:''}</div></div>
+  ${c.mod6?`<div class="note" style="margin-top:8px">Freier Tag diese Woche: <b>${fw?pdate(fw).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit'}):fw===null?'keiner':'noch nicht gewählt'}</b> <button class="x" data-z="frei">ändern</button></div>`:''}
   <div class="row"><button class="btn ghost sm" data-z="abs">Urlaub / Abwesenheit</button><button class="btn ghost sm" data-z="konto">Zeitkonto</button><button class="btn ghost sm" data-z="set">Einstellungen</button></div>`}
 function absForm(){const td=dstr(new Date());openSheet(`<h2>Abwesenheit eintragen</h2><form class="f"><label>Art<select name="typ">${ABS.map(x=>`<option>${x}</option>`).join('')}</select></label>
   <div class="g2"><label>Von<input type="date" name="von" value="${td}" required></label><label>Bis<input type="date" name="bis" value="${td}" required></label></div>
@@ -486,22 +490,72 @@ function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kM
   <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
   sheet.querySelectorAll('[data-km]').forEach(b=>b.addEventListener('click',()=>{const dt=new Date(y,m-1+(+b.dataset.km),1);kMon=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}`;kontoView()}));
   sheet.querySelectorAll('[data-dabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+b.dataset.dabs);toast('Abwesenheit entfernt');kontoView()}))}
-function zeitSet(){const c=zc(),WD2=['So','Mo','Di','Mi','Do','Fr','Sa'];openSheet(`<h2>Arbeitszeit</h2><form class="f">
-  <div class="g2"><label>Wochenstunden<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
-  <div class="fl">Arbeitstage<div class="wd">${[1,2,3,4,5,6,0].map(i=>`<label class="cb"><input type="checkbox" name="d${i}"${c.days.includes(i)?' checked':''}> ${WD2[i]}</label>`).join('')}</div></div>
-  <div class="g2"><label>Resturlaub Vorjahr<input name="rest" inputmode="decimal" value="${inV(c.rest)}"></label><label>Feiertage<select name="fs"><option value="NRW"${c.fs==='NRW'?' selected':''}>NRW automatisch</option><option value=""${c.fs!=='NRW'?' selected':''}>selbst eintragen</option></select></label></div>
+function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – deine Arbeitszeit':'Arbeitszeit'}</h2><form class="f">
+  ${first?'<p class="note">Einmal ausfüllen – danach läuft die Zeiterfassung automatisch. Alles lässt sich später unter „Meine Zeit › Einstellungen“ ändern.</p>':''}
+  <h3>Vertrag</h3><div class="g2"><label>Wochenstunden laut Vertrag<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
+  <label>Arbeitswoche<select name="wm"><option value="5"${!c.mod6?' selected':''}>Montag bis Freitag</option><option value="6"${c.mod6?' selected':''}>Montag bis Samstag, ein freier Tag pro Woche</option></select></label>
+  <h3>Stempelzeiten</h3><div class="g2">${timeIn('sb','Arbeitsbeginn (Kommen)',c.sb,1)}${timeIn('se','Arbeitsende (Gehen)',c.se,1)}</div>
+  <div class="g2">${timeIn('ps','Pause ab',c.ps||'12:30')}<label>Pause (Minuten)<input name="sp" inputmode="numeric" value="${c.sp}"></label></div>
+  <div class="card" id="zCalc" style="margin:0"></div>
+  <label class="cb"><input type="checkbox" name="auto"${c.auto!==false?' checked':''}> Schicht automatisch starten und beenden</label>
+  <p class="note" style="margin-top:-6px">An Arbeitstagen startet die Schicht um Arbeitsbeginn, die Pause läuft automatisch, und um Arbeitsende wird die Schicht gespeichert. Nicht an Urlaub, Krank, freien Tagen und Feiertagen. Alles lässt sich nachträglich ändern.</p>
+  ${typeof cloudOn!=='undefined'&&cloudOn?'<label class="cb"><input type="checkbox" name="push" checked> Push-Zeiten anpassen (Beginn, Pause, 15 min vor Feierabend)</label>':''}
+  <h3>Zeitkonto</h3><div class="g2"><label>Resturlaub Vorjahr<input name="rest" inputmode="decimal" value="${inV(c.rest)}"></label><label>Feiertage<select name="fs"><option value="NRW"${c.fs==='NRW'?' selected':''}>NRW automatisch</option><option value=""${c.fs!=='NRW'?' selected':''}>selbst eintragen</option></select></label></div>
   <div class="g2"><label>Zeitkonto zählt ab<input type="date" name="start" value="${c.start||zStart(c)}"></label><label>Startsaldo in h (z. B. 12,5 oder -3)<input name="s0" value="${inV(c.s0)}"></label></div>
-  <h3>Regelschicht</h3><div class="g2">${timeIn('sb','Beginn',c.sb)}${timeIn('se','Ende',c.se)}</div><label>Pause (Minuten)<input name="sp" inputmode="numeric" value="${c.sp}"></label>
-  <p class="note">Soll pro Arbeitstag = Wochenstunden ÷ Arbeitstage. 39 h und 30 Tage sind nur Startwerte – bitte mit deinem Arbeitsvertrag abgleichen.</p>${btns('Speichern')}</form>`,
-  d=>{const days=[0,1,2,3,4,5,6].filter(i=>d['d'+i]);if(!days.length){toast('Mindestens einen Arbeitstag wählen');return false}
-    put({id:'zeit',kind:'zcfg',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ts:Date.now()});toast('Arbeitszeit gespeichert')})}
+  ${btns(first?'Fertig – loslegen':'Speichern')}</form>`,
+  d=>{const mod6=d.wm==='6',days=mod6?[1,2,3,4,5,6]:[1,2,3,4,5],auto=!!d.auto;
+    if(tmin(d.se)<=tmin(d.sb)){toast('Arbeitsende muss nach Arbeitsbeginn liegen');return false}
+    put({id:'zeit',kind:'zcfg',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
+    if(auto&&(!S.get('auto')||!c.auto))put({id:'auto',kind:'autost',until:addD(dstr(new Date()),-1),runDay:'',ts:Date.now()},true);
+    if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
+    render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
+  const f=sheet.querySelector('form'),calc=()=>{const v=n=>f.elements.namedItem(n).value,brut=(tmin(v('se'))-tmin(v('sb')))/60,sp=parseInt(v('sp'))||0,net=brut-sp/60,wd=5,wh=num(v('wh'))||0,diff=net*wd-wh;
+    const lawP=net>9?45:net>6?30:0;
+    $('#zCalc').innerHTML=brut>0?`<div class="zs"><div><span>Arbeit pro Tag</span><b>${hm(net)}</b></div><div><span>pro Woche (5 Tage)</span><b>${hm(net*wd)}</b></div><div><span>zum Vertrag</span><b class="${diff<-0.004?'neg':'pos'}">${fh(diff)}</b></div></div>
+      ${sp<lawP?`<div class="note neg">Laut Arbeitszeitgesetz brauchst du bei ${hm(net)} h Arbeit mindestens ${lawP} min Pause.</div>`:''}${Math.abs(diff)>0.1?`<div class="note">Mit diesen Zeiten ${diff>0?'baust du jede Woche '+hm(diff)+' h Plus auf':'fehlen dir jede Woche '+hm(-diff)+' h'} – stimmt das so?</div>`:''}`:''};
+  f.addEventListener('input',calc);f.addEventListener('change',calc);calc()}
+// ----- Freier Tag pro Woche (Mo–Sa-Woche) -----
+const freeOf=mo=>{const w=S.get('fw-'+mo);if(w)return w.day||null;for(let i=0;i<6;i++){const a=absOn(addD(mo,i));if(a&&a.typ==='Frei')return addD(mo,i)}return undefined};
+function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);if(a&&a.typ==='Frei')del('a-'+d)}
+  if(dayStr){if(absOn(dayStr))toast('An dem Tag ist schon '+absOn(dayStr).typ+' eingetragen');else put({id:'a-'+dayStr,kind:'abs',date:dayStr,typ:'Frei',half:false,ts:Date.now()},true);
+    const r=run();if(r&&r.auto&&dstr(new Date(r.start))===dayStr)del('run');const sa=S.get('sa-'+dayStr);if(sa&&sa.auto)del('sa-'+dayStr)}
+  put({id:'fw-'+mo,kind:'fwk',day:dayStr||null,ts:Date.now()})}
+function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(`<h2>Freier Tag ${mo===monday(td)?'diese':'nächste'} Woche</h2><form class="f"><p class="note">KW ${kw(mo)} · ${pdate(mo).toLocaleDateString('de-DE')} bis ${pdate(addD(mo,5)).toLocaleDateString('de-DE')}. An deinem freien Tag startet keine Schicht und es kommt keine Push-Mitteilung.</p>
+  <div class="chips" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[0,1,2,3,4,5].map(i=>{const d=addD(mo,i),h=holName(d,c);return`<button type="button" class="btn ${cur===d?'y':'ghost'} sm" data-fd="${d}"${h?' disabled title="Feiertag"':''}>${WD[i].slice(0,2)} ${pdate(d).getDate()}.${h?' 🎉':''}</button>`}).join('')}</div>
+  <div class="row"><button type="button" class="btn ghost" data-fd="none">Diese Woche keiner</button></div><div class="row"><button type="button" class="btn ghost" data-close>Später</button></div></form>`,()=>{});
+  sheet.querySelectorAll('[data-fd]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.fd;setFree(mo,v==='none'?null:v);try{localStorage.removeItem(LS+'-fwskip')}catch(e){}$('#ov').hidden=true;render();toast(v==='none'?'Diese Woche ohne freien Tag':'Frei: '+pdate(v).toLocaleDateString('de-DE',{weekday:'long'}))}));
+  sheet.querySelector('[data-close]').addEventListener('click',()=>{try{localStorage.setItem(LS+'-fwskip',dstr(new Date()))}catch(e){}})}
+function maybeFree(){const c=zc();if(!c.setup||!c.mod6||!$('#ov').hidden||!$('#auth').hidden)return;const td=dstr(new Date()),wd=pdate(td).getDay();let skip=null;try{skip=localStorage.getItem(LS+'-fwskip')}catch(e){}if(skip===td)return;
+  const mo=monday(td),nx=addD(mo,7);if(freeOf(mo)===undefined&&wd>=1&&wd<=5)return freeForm(mo);if((wd===6||wd===0)&&freeOf(nx)===undefined)return freeForm(nx)}
+function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
+// ----- Automatische Schicht -----
+function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
+  let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
+  const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=()=>{const m=curM();return m?m.id:null};
+  const mk=(d,st)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(),date:d,start:st||c.sb,end:c.se,pause:c.sp,auto:true,note:'automatisch'},true)};
+  // verpasste Tage (App war zu) nachtragen, höchstens 14 Tage zurück
+  let d0=A.until&&A.until>=addD(td,-15)?addD(A.until,1):addD(td,-14);
+  for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)));del('run')}else if(A.runDay!==d)mk(d)}
+  if(A.until<addD(td,-1))A.until=addD(td,-1);
+  // heute
+  const r=run(),sbm=tmin(c.sb),sem=tmin(c.se),psm=c.ps?tmin(c.ps):null;
+  if(r&&r.auto){const rd=dstr(new Date(r.start));
+    if(rd===td&&nm>=sem){mk(td,tstr(new Date(r.start)));del('run');A.until=td}
+    else if(rd===td&&psm!=null&&c.sp){const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);
+      if(!r.ap&&!r.ps&&nm>=psm&&nm<psm+c.sp)put({...r,ps:pst.getTime(),ap:1},true);
+      else if(r.ps&&r.ap===1&&nm>=psm+c.sp)put({...r,ps:null,pm:(r.pm||0)+c.sp*60000,ap:2},true);
+      else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2},true)}}
+  else if(!r&&A.until<td&&A.runDay!==td&&!free(td)&&!hasShift(td)){
+    if(nm>=sem){mk(td);A.until=td}
+    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm:0,ps:null,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
+  if(JSON.stringify(A)!==A0)put({...A,ts:Date.now()},true);render()}
 function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date());
   const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
   const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
   $('#shiftCard').innerHTML=r?`<div class="shbig" id="dashClock"></div><div class="s note" id="dashSub"></div>${sitSel}
     <div class="row"><button class="btn ${r.ps?'y':'ghost'}" id="pauseBtn">${r.ps?'Pause beenden':'Pause starten'}</button><button class="btn" id="stop">Schicht beenden</button></div>
     <div class="row" style="margin-top:4px"><button class="lnk" id="editRun">Start ändern</button><button class="lnk" id="cancelRun">Verwerfen</button></div>`
-   :`<div class="note">${hToday?`Heute erfasst: ${f1(hToday)} h`:'Ein Tipp startet die Schicht jetzt – Uhrzeit kannst du danach ändern.'}</div><div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-open="shift">Nachtragen</button></div>`;
+   :`<div class="note">${hToday?`Heute erfasst: ${f1(hToday)} h ${all('shift').filter(e=>e.date===td).map(e=>`<button class="x" data-eshift="${esc(e.id)}">${esc(e.start)}–${esc(e.end)} ändern</button>`).join(' ')}`:'Ein Tipp startet die Schicht jetzt – Uhrzeit kannst du danach ändern.'}</div><div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-open="shift">Nachtragen</button></div>`;
   renderTodo(r);
   const al=[];for(const m of M){const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
   $('#alerts').innerHTML=al.join('');
@@ -568,16 +622,16 @@ function fuelForm(){if(!curM())return machForm();setTimeout(()=>sheet.querySelec
   <label>Notiz<input name="note" placeholder="optional"></label>${btns('Speichern')}</form>`,
   d=>{const l=num(d.liter);if(l==null){toast('Bitte Liter HVO angeben');return false}put({id:nid(),kind:'fuel',m:curM().id,date:d.date,time:d.time,liter:l,adblue:num(d.adblue),bst:num(d.bst),note:d.note.trim()});toast('Tanken gespeichert')})}
 
-function shiftForm(pre){if(!curM())return machForm();const n=new Date(),p=pre||{},pm=p.m||curM().id;openSheet(`<h2>${pre?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
-  <div class="g2"><label>Gerät<select name="m">${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
+function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
+  <div class="g2"><label>Gerät<select name="m"><option value="">– ohne Gerät –</option>${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
   <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
   <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
   <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
-  <label>Notiz<input name="note" placeholder="optional"></label>${btns('Schicht speichern')}</form>`,
-  d=>{const e={id:nid(),kind:'shift',m:d.m,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
+  <label>Notiz<input name="note" placeholder="optional" value="${esc(p.note&&p.note!=='automatisch'?p.note:'')}"></label>${btns('Schicht speichern')}</form>`,
+  d=>{const e={id:p.id||nid(),kind:'shift',m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
     if(shiftHours(e)+e.pause/60>6&&e.pause<arbzgPause(shiftHours(e)+e.pause/60))toast('Hinweis: Laut Arbeitszeitgesetz mind. '+arbzgPause(shiftHours(e)+e.pause/60)+' min Pause');
-    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
   const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
 
 function startForm(){const R=run(),cm=(R&&R.m&&S.get(R.m))||curM(),D=day(dstr(new Date()));openSheet(`<h2>${R?'Schicht bearbeiten':'Schicht starten'}</h2><form class="f">${timeIn('t','Beginn',tstr(R?new Date(R.start):new Date()),1)}
@@ -703,7 +757,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.open==='fuel')fuelForm();else if(t.dataset.open==='shift')shiftForm();
   else if(t.dataset.done)doneForm(t.dataset.done);
   else if(t.dataset.del){const old=S.get(t.dataset.del);del(t.dataset.del);toast('Gelöscht',old?()=>put(old):null)}
-  else if(t.dataset.z)({abs:absForm,konto:kontoView,set:zeitSet})[t.dataset.z]();
+  else if(t.dataset.z)({abs:absForm,konto:kontoView,set:()=>zeitSet(),frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
+  else if(t.dataset.eshift){const e=S.get(t.dataset.eshift);if(e)shiftForm({...e})}
   else if(t.id==='startRun'){const m=curM();put({id:'run',kind:'run',m:m?m.id:null,start:Date.now(),pm:0,ps:null,bst0:null});toast('Schicht läuft seit '+tstr(new Date()),()=>del('run'))}
   else if(t.id==='editRun')startForm();
   else if(t.id==='pauseBtn'){const r=run();if(r.ps)put({...r,pm:(r.pm||0)+Date.now()-r.ps,ps:null});else{put({...r,ps:Date.now()});toast('Pause läuft')}}
@@ -849,7 +904,7 @@ async function gate(){let ses=null;try{const r=await sb.auth.getSession();ses=r.
 async function enter(u){const prev=lsg(OWN);
   if(prev&&prev!==u.id){S.clear();outbox={};saveOb();lss(LP,null);saveLocal()}
   if(!prev&&S.size){for(const id of S.keys())outbox[id]=Date.now();saveOb();toast('Deine bisherigen Einträge werden in dein Konto übernommen')}
-  lss(OWN,u.id);me=u;authHide();acctUI();render();await sync();acctUI();pushRefresh()}
+  lss(OWN,u.id);me=u;authHide();acctUI();render();await sync();acctUI();pushRefresh();autoRun();maybeSetup()}
 async function logout(force){if(online())await flush();
   if(!force&&Object.keys(outbox).length&&!confirm('Einige Änderungen sind noch nicht hochgeladen und gehen auf diesem Handy verloren. Trotzdem abmelden?'))return;
   try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();if(s){if(online())await sb.from('push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}}catch(e){}
@@ -900,7 +955,7 @@ function pushForm(){const P=pushCfg();openSheet(`<h2>Push-Zeiten</h2><form class
   ${btns('Speichern')}</form>`,d=>{put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map((p,i)=>({id:p.id,title:p.title,on:!!d['on'+i],t:d['t'+i]||p.t,body:(d['b'+i]||p.body).trim(),days:zc().days}))});toast('Push-Zeiten gespeichert');pushUI()})}
 
 // --- Start ---
-async function cloudInit(){if(!cloudOn){acctUI();return}
+async function cloudInit(){if(!cloudOn){acctUI();autoRun();maybeSetup();return}
   const hash=location.hash,recovery=/type=recovery/.test(hash),confirmed=/type=(signup|email|invite)/.test(hash),bad=/error_description=([^&]+)/.exec(hash);
   sb=supabase.createClient(CL.url,CL.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:LS+'-auth'}});
   if(bad){history.replaceState(null,'',location.pathname);authShow('login',decodeURIComponent(bad[1].replace(/\+/g,' ')).includes('expired')?'Der Link ist abgelaufen. Bitte neu anfordern.':'Der Link war ungültig.');return}
@@ -911,7 +966,8 @@ async function cloudInit(){if(!cloudOn){acctUI();return}
 window.addEventListener('online',()=>{if(cloudOn&&me&&me.offline)gate();else if(online())sync()});
 window.addEventListener('offline',syncInfo);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&online())sync()});
-setInterval(()=>{if(!document.hidden&&online())sync()},60000);
+setInterval(()=>{if(!document.hidden&&online())sync();if(!cloudOn||me)autoRun()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!cloudOn||me)){autoRun();maybeFree()}});
 cloudInit();
 
 // ----- Offline & Speicher -----
