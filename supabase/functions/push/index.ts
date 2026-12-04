@@ -1,0 +1,71 @@
+// Bagger-Logbuch: verschickt die Push-Mitteilungen.
+// Aufruf 1: jede Minute per pg_cron (Header x-cron-secret) -> alle fälligen Mitteilungen.
+// Aufruf 2: aus der App mit Anmeldung, Body {test:true} -> Test-Mitteilung an den eigenen Account.
+import { createClient } from "npm:@supabase/supabase-js@2";
+import webpush from "npm:web-push@3.6.7";
+
+const URL_ = Deno.env.get("SUPABASE_URL")!;
+const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const CRON = Deno.env.get("CRON_SECRET") ?? "";
+webpush.setVapidDetails(
+  Deno.env.get("VAPID_SUBJECT") ?? "https://kreutzi92.github.io/Logbuch-AWA-/",
+  Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
+const admin = createClient(URL_, SRK, { auth: { persistSession: false } });
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info" };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+
+// Ortszeit Deutschland
+function berlin(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { ymd: `${p.year}-${p.month}-${p.day}`, hm: `${p.hour}:${p.minute}`, wd: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) };
+}
+// Gesetzliche Feiertage NRW
+function holidaysNRW(y: number) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mon = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  const ost = Date.UTC(y, mon - 1, day), f2 = (n: number) => new Date(ost + n * 864e5).toISOString().slice(0, 10);
+  return new Set([`${y}-01-01`, f2(-2), f2(1), `${y}-05-01`, f2(39), f2(50), f2(60), `${y}-10-03`, `${y}-11-01`, `${y}-12-25`, `${y}-12-26`]);
+}
+
+async function send(userId: string, msg: { title: string; body: string; tag?: string }) {
+  const { data: subs } = await admin.from("push_subs").select("*").eq("user_id", userId);
+  let ok = 0;
+  for (const s of subs ?? []) {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify(msg), { TTL: 1800, urgency: "high" });
+      ok++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await admin.from("push_subs").delete().eq("endpoint", s.endpoint);
+      else console.error("push failed", code, (e as Error).message);
+    }
+  }
+  return ok;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  // Test aus der App
+  if (req.headers.get("x-cron-secret") !== CRON || !CRON) {
+    const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
+    const { data: u } = await admin.auth.getUser(jwt);
+    if (!u?.user) return json({ error: "unauthorized" }, 401);
+    const n = await send(u.user.id, { title: "Test-Mitteilung", body: "Push klappt – das Logbuch erinnert dich zu deinen Zeiten.", tag: "test" });
+    return json({ sent: n });
+  }
+  // Minütlicher Lauf
+  const now = berlin();
+  if (holidaysNRW(+now.ymd.slice(0, 4)).has(now.ymd)) return json({ skipped: "holiday" });
+  const { data: cfgs } = await admin.from("entries").select("user_id,data").eq("id", "push").eq("deleted", false);
+  const due = (cfgs ?? []).flatMap((r) => ((r.data?.items ?? []) as { on: boolean; t: string; days: number[]; title: string; body: string; id: string }[])
+    .filter((it) => it.on && it.t === now.hm && (it.days ?? [1, 2, 3, 4, 5]).includes(now.wd)).map((it) => ({ user: r.user_id as string, it })));
+  if (!due.length) return json({ due: 0 });
+  // Urlaub, Krank, Gleittag usw.: an solchen Tagen keine Mitteilung
+  const users = [...new Set(due.map((d) => d.user))];
+  const { data: abs } = await admin.from("entries").select("user_id").in("user_id", users).eq("id", "a-" + now.ymd).eq("deleted", false);
+  const off = new Set((abs ?? []).map((a) => a.user_id));
+  let sent = 0;
+  for (const d of due) if (!off.has(d.user)) sent += await send(d.user, { title: d.it.title, body: d.it.body, tag: d.it.id });
+  return json({ due: due.length, sent });
+});

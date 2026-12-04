@@ -184,6 +184,21 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
 .bigin{font:800 40px "Inter Tight",sans-serif;text-align:center;min-height:72px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{min-height:40px;padding:4px 14px;border-radius:12px;border:1px solid var(--line);background:light-dark(rgba(15,17,20,.04),rgba(255,255,255,.06));color:var(--ink);font:600 15px Inter,sans-serif;cursor:pointer}
 @media(prefers-reduced-motion:reduce){.btn,.tile{transition:none}}
+#auth{position:fixed;inset:0;z-index:55;background:radial-gradient(120% 70% at 50% 0%,#3a2f08 0%,#121212 45%,#0b0c0e 100%);color:#f2f2ee;overflow:auto;padding:max(28px,env(safe-area-inset-top)) 18px max(28px,env(safe-area-inset-bottom));color-scheme:dark}
+#auth[hidden]{display:none}body.authed-out{overflow:hidden}
+.au{max-width:400px;margin:0 auto;display:grid;gap:12px}
+.au .logo{width:68px;height:68px;border-radius:18px;margin:10px auto 0;display:block;box-shadow:0 0 44px rgba(245,184,0,.4)}
+.au h1{text-align:center;margin:4px 0 0;font-size:30px;color:#fff}.au .sub{text-align:center;color:#a8a8a0;margin-top:-8px}
+.au form{display:grid;gap:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);border-radius:20px;padding:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.au label{display:grid;gap:4px;font-size:14px;color:#a8a8a0}.au .cb{color:#f2f2ee;margin:0}
+.au input{background:#16171a;color:#f2f2ee;border-color:#3a3a35}.au input:focus{border-color:var(--y);outline:none;box-shadow:0 0 0 3px rgba(245,184,0,.25)}
+.au .msg{min-height:20px;color:#ff8a7a;font-weight:600;font-size:15px}.au .msg.ok{color:#7cc46f}.au .msg:empty{display:none}
+.au .hint{color:#a8a8a0;font-size:14px;margin:0}.au p{margin:0}
+.au .lnks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}.au .x{color:#d6d6cf}
+.au .qr{background:#fff;border-radius:14px;padding:10px;width:190px;height:190px;margin:0 auto}
+.au code{word-break:break-all;font-size:14px;background:#16171a;padding:8px;border-radius:10px;display:block;text-align:center;letter-spacing:.08em;user-select:all}
+.au .code{font-size:28px;text-align:center;letter-spacing:.35em;font-variant-numeric:tabular-nums}
+.au a.btn{display:grid;place-items:center;text-decoration:none;color:#f2f2ee}
 </style>
 </head>
 <body>
@@ -248,6 +263,10 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
   <div class="card list" id="maintList"></div>
   <h2>Export</h2>
   <div class="row"><button class="btn ghost" id="dlCsv">CSV für Excel speichern</button><button class="btn ghost" id="cpCsv">CSV kopieren</button></div>
+  <h2>Konto</h2>
+  <div class="card" id="acct"></div>
+  <h2>Push-Mitteilungen</h2>
+  <div class="card" id="pushCard"></div>
   <h2>App-Sperre</h2>
   <div class="card"><p class="note" id="pinInfo"></p><div class="row" id="pinBtns"></div></div>
   <h2>Sicherung</h2>
@@ -266,9 +285,12 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
 
 <div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
 <div class="toast" id="toast" role="status"></div>
+<div id="auth" hidden><div class="au"><img class="logo" src="apple-touch-icon.png" alt=""><h1 id="auT">Anmelden</h1><div class="sub">Bagger-Logbuch</div><div id="auB"></div></div></div>
 <div id="lock" hidden><div class="lk"><h1 id="lkT">Logbuch gesperrt</h1><div id="lkS">PIN eingeben</div><div class="dots" id="lkD"></div><div class="lkmsg" id="lkM" role="alert"></div>
 <div class="pad"></div><button class="x" id="lkF" type="button">PIN vergessen?</button></div></div>
 
+<script src="supabase.js"></script>
+<script src="config.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -294,14 +316,14 @@ const WEEKLY=[['aussen','Außenreinigung'],['kuehler','Kühlerreinigung'],['dreh
 const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:10,d:0},{id:'dkv',name:'Drehkranz-Verzahnung schmieren',h:50,d:0}];
 const OLD_IDS=['rund','oel','hyd','dk','kuehl','ausl'];
 
-const S=new Map();let db=null,uid=null,mode='local';
+const S=new Map();let db=null,uid=null,mode='local',me=null,onChange=null;
 const LS='bagger-logbuch-v1';
 const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify([...S.values()]))}catch(e){}};
 try{JSON.parse(localStorage.getItem(LS)||'[]').forEach(e=>e&&e.id&&S.set(e.id,e))}catch(e){}
 const q={};
-function put(e,quiet){S.set(e.id,e);saveLocal();if(!quiet)render();if(mode!=='db')return;
+function put(e,quiet){S.set(e.id,e);saveLocal();if(onChange)onChange(e.id);if(!quiet)render();if(mode!=='db')return;
   q[e.id]=(q[e.id]||Promise.resolve()).then(()=>{const cur=S.get(e.id);return cur?db.collection('data/users/'+uid).doc(e.id).set(cur):null}).catch(err=>toast('Nicht gespeichert: '+(err&&err.code||'Fehler')))}
-function del(id){S.delete(id);saveLocal();render();if(mode==='db')q[id]=(q[id]||Promise.resolve()).then(()=>db.collection('data/users/'+uid).doc(id).delete()).catch(()=>toast('Löschen fehlgeschlagen'))}
+function del(id){S.delete(id);saveLocal();if(onChange)onChange(id);render();if(mode==='db')q[id]=(q[id]||Promise.resolve()).then(()=>db.collection('data/users/'+uid).doc(id).delete()).catch(()=>toast('Löschen fehlgeschlagen'))}
 
 const all=k=>[...S.values()].filter(e=>e.kind===k);
 const machines=()=>all('mach').sort((a,b)=>(a.ord||0)-(b.ord||0));
@@ -503,7 +525,7 @@ function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dst
   for(const t of (m.tasks||DEFAULT_TASKS))if(taskState(t,m.id).due)items.push(['!',t.name,'Erinnerung fällig',`<button class="btn sm" data-todo="done" data-t="${esc(t.id)}" data-m="${esc(m.id)}">Erledigt</button>`]);
   for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
   if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
-  if($('#bkSave')){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
+  if($('#bkSave')&&!me){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
   el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';setBadge(items.length)}
 function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return machForm();const td=dstr(new Date()),D=day(td,m.id);
   openSheet(`<h2>Bst.-Stand · ${esc(m.name)}</h2><form class="f"><input class="bigin" name="b" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'0'}" aria-label="Betriebsstunden" required>
@@ -668,7 +690,7 @@ $('#bkLoad').addEventListener('change',async e=>{const f=e.target.files[0];e.tar
       ()=>{for(const x of j.data)if(x&&x.id&&typeof x.kind==='string'){const c=S.get(x.id);if(!c||(x.ts||0)>=(c.ts||0))S.set(x.id,x)}saveLocal();render();toast('Sicherung geladen')})}
   catch(err){toast('Das ist keine gültige Sicherung')}});
 function bkInfo(){let d=null;try{d=localStorage.getItem(LS+'-bk')}catch(e){}const days=d?Math.round((pdate(dstr(new Date()))-pdate(d))/864e5):null;
-  $('#bkInfo').textContent=`Deine Daten liegen nur auf diesem Handy. ${d?`Letzte Sicherung: ${pdate(d).toLocaleDateString('de-DE')}${days>=7?' – mach mal wieder eine!':''}.`:'Noch keine Sicherung gemacht.'} Speicher sie z. B. in iCloud Drive, Google Drive oder schick sie dir per Mail.`}
+  $('#bkInfo').textContent=`${me?'Deine Daten sind in deinem Konto gesichert. Eine eigene Sicherungsdatei geht zusätzlich.':'Deine Daten liegen nur auf diesem Handy.'} ${d?`Letzte Sicherung: ${pdate(d).toLocaleDateString('de-DE')}${days>=7?' – mach mal wieder eine!':''}.`:'Noch keine Sicherung gemacht.'} Speicher sie z. B. in iCloud Drive, Google Drive oder schick sie dir per Mail.`}
 bkInfo();
 
 // ----- Klicks -----
@@ -745,8 +767,155 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(pinCfg&&hiddenAt&&Date.now()-hiddenAt>120000&&$('#lock').hidden)showLock('unlock')});
 pinUI();if(pinCfg&&canPin)showLock('unlock');
 
+// ----- Konto & Cloud (Supabase): Anmeldung, 2-Faktor, Abgleich, Push -----
+const CL=window.CLOUD||{},cloudOn=!!(CL.url&&CL.key&&window.supabase);
+let sb=null,flushT=0,busy=false;
+const OB=LS+'-outbox',LP=LS+'-pull',OWN=LS+'-owner',lsg=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lss=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+let outbox={};try{outbox=JSON.parse(lsg(OB)||'{}')}catch(e){}
+const saveOb=()=>lss(OB,JSON.stringify(outbox));
+const online=()=>me&&!me.offline;
+onChange=id=>{if(!cloudOn)return;outbox[id]=Date.now();saveOb();clearTimeout(flushT);flushT=setTimeout(flush,700);syncInfo()};
+async function flush(){if(!online()||busy||!navigator.onLine)return;const snap={...outbox},ids=Object.keys(snap);if(!ids.length)return;busy=true;
+  try{for(let i=0;i<ids.length;i+=200){const rows=ids.slice(i,i+200).map(id=>{const e=S.get(id);return{user_id:me.id,id,data:e||null,deleted:!e}});
+      const{error}=await sb.from('entries').upsert(rows);if(error)throw error}
+    for(const id of ids)if(outbox[id]===snap[id])delete outbox[id];saveOb()}
+  catch(e){console.warn(e)}finally{busy=false;syncInfo()}}
+async function pull(){if(!online()||!navigator.onLine)return;let since=lsg(LP),ch=false;
+  for(let n=0;n<50;n++){let qq=sb.from('entries').select('id,data,deleted,updated_at').order('updated_at').limit(1000);if(since)qq=qq.gt('updated_at',since);
+    const{data,error}=await qq;if(error){console.warn(error);break}
+    for(const r of data){since=r.updated_at;if(outbox[r.id])continue;if(r.deleted){if(S.delete(r.id))ch=true}else{S.set(r.id,r.data);ch=true}}
+    if(data.length<1000)break}
+  if(since)lss(LP,since);if(ch){saveLocal();render()}}
+async function sync(){await flush();await pull();syncInfo()}
+function syncInfo(){const el=$('#sync');if(!el)return;if(!cloudOn||!me)return;const n=Object.keys(outbox).length;
+  el.textContent=me.offline||!navigator.onLine?`Offline · ${n?n+' Änderung(en) warten auf Upload':'alles auf dem Handy gespeichert'}`:n?`${n} Änderung(en) werden hochgeladen …`:'In deinem Konto gesichert · funktioniert auch ohne Netz'}
+
+// --- Anmeldung ---
+const ERR={'Invalid login credentials':'E-Mail oder Passwort falsch.','Email not confirmed':'E-Mail ist noch nicht bestätigt. Schau in dein Postfach (auch Spam).','User already registered':'Für diese E-Mail gibt es schon ein Konto.'};
+const errTxt=e=>{const m=(e&&e.message)||String(e);if(ERR[m])return ERR[m];if(/rate|too many|security purposes/i.test(m))return'Zu viele Versuche. Bitte etwas warten.';if(/invalid.*(totp|code)|code.*invalid|expired/i.test(m))return'Code falsch oder abgelaufen.';if(/fetch|network/i.test(m))return'Keine Verbindung zum Server.';return m};
+const u8=b=>{const s=atob(b.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-b.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0))};
+async function pwned(pw){try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(pw)))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+  const r=await fetch('https://api.pwnedpasswords.com/range/'+h.slice(0,5),{headers:{'Add-Padding':'true'}});if(!r.ok)return false;
+  return(await r.text()).split('\n').some(l=>{const[s,c]=l.trim().split(':');return s===h.slice(5)&&+c>0})}catch(e){return false}}
+async function pwProblem(pw,pw2,mail){if(pw.length<12)return'Passwort: mindestens 12 Zeichen.';if(pw!==pw2)return'Die Passwörter stimmen nicht überein.';
+  const lp=(mail||'').split('@')[0].toLowerCase();if(lp.length>3&&pw.toLowerCase().includes(lp))return'Das Passwort darf nicht deine E-Mail enthalten.';
+  if(new Set(pw).size<6)return'Das Passwort ist zu einfach.';if(await pwned(pw))return'Dieses Passwort ist aus Datenlecks bekannt. Bitte ein anderes wählen.';return''}
+const AU=$('#auth'),auB=$('#auB');let afterMfa=null;
+const fld=(n,l,t='text',ac='',x='')=>`<label>${l}<input name="${n}" type="${t}" autocomplete="${ac}" required ${x}></label>`;
+const msg=(t,ok)=>{const m=AU.querySelector('.msg');if(m){m.textContent=t;m.classList.toggle('ok',!!ok)}};
+function authHide(){AU.hidden=true;document.body.classList.remove('authed-out')}
+async function authShow(mode,info){AU.hidden=false;document.body.classList.add('authed-out');const H={login:'Anmelden',register:'Konto erstellen',reset:'Passwort vergessen',newpw:'Neues Passwort',enroll:'Zweiten Faktor einrichten',mfa:'Bestätigungscode',sent:'Fast geschafft',confirmed:'E-Mail bestätigt'};
+  $('#auT').textContent=H[mode]||'';let h='';
+  if(mode==='login')h=`<form data-m="login">${fld('mail','E-Mail','email','username')}${fld('pw','Passwort','password','current-password')}<div class="msg" role="alert">${esc(info||'')}</div><button class="btn y">Anmelden</button>
+    <div class="lnks"><button type="button" class="x" data-au="register">Konto erstellen</button><button type="button" class="x" data-au="reset">Passwort vergessen?</button></div></form>`;
+  else if(mode==='register')h=`<form data-m="register">${fld('mail','E-Mail','email','username')}${fld('pw','Passwort (mind. 12 Zeichen)','password','new-password','minlength="12"')}${fld('pw2','Passwort wiederholen','password','new-password','minlength="12"')}
+    <p class="hint">Deine Einträge werden auf einem Server in Frankfurt gespeichert (Supabase). Andere Nutzer sehen sie nicht. Wer die App betreibt, kann technisch auf die Datenbank zugreifen.</p>
+    <label class="cb"><input type="checkbox" name="ok" required> Verstanden</label><div class="msg" role="alert"></div><button class="btn y">Konto erstellen</button>
+    <div class="lnks"><button type="button" class="x" data-au="login">Ich habe schon ein Konto</button></div></form>`;
+  else if(mode==='reset')h=`<form data-m="reset">${fld('mail','E-Mail','email','username')}<div class="msg" role="alert"></div><button class="btn y">Link zum Zurücksetzen schicken</button><div class="lnks"><button type="button" class="x" data-au="login">Zurück</button></div></form>`;
+  else if(mode==='newpw')h=`<form data-m="newpw">${fld('pw','Neues Passwort (mind. 12 Zeichen)','password','new-password','minlength="12"')}${fld('pw2','Wiederholen','password','new-password','minlength="12"')}<div class="msg" role="alert"></div><button class="btn y">Passwort speichern</button></form>`;
+  else if(mode==='sent')h=`<form data-m="none"><p>${esc(info)}</p><p class="hint">Keine Mail da? Schau im Spam-Ordner nach.</p><div class="lnks"><button type="button" class="x" data-au="login">Zur Anmeldung</button></div></form>`;
+  else if(mode==='confirmed')h=`<form data-m="none"><p>Deine E-Mail ist bestätigt ✓</p><p class="hint">Hast du die App auf dem Home-Bildschirm? Dann öffne sie jetzt dort und melde dich an. Sonst geht es hier weiter.</p><button type="button" class="btn y" data-au="go">Hier weiter</button></form>`;
+  else if(mode==='mfa')h=`<form data-m="mfa"><p class="hint">Gib den 6-stelligen Code aus deiner Authenticator-App ein.</p><input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><div class="msg" role="alert"></div><button class="btn y">Bestätigen</button><div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`;
+  else if(mode==='enroll'){h=`<form data-m="none"><div class="hint">Einen Moment …</div></form>`;auB.innerHTML=h;
+    try{const{data:fl}=await sb.auth.mfa.listFactors();for(const f of(fl&&fl.all)||[])if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
+      const{data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Handy '+Date.now().toString(36)});if(error)throw error;AU.dataset.fid=data.id;
+      h=`<form data-m="enroll"><p class="hint">Zum Schutz deines Kontos brauchst du bei jeder Anmeldung zusätzlich einen Code. Richte dafür eine Authenticator-App ein (z. B. die Passwörter-App vom iPhone, Google oder Microsoft Authenticator).</p>
+      <a class="btn ghost" href="${esc(data.totp.uri)}">In Authenticator-App öffnen</a><img class="qr" alt="QR-Code" src="${esc(data.totp.qr_code)}"><div class="hint">Oder Schlüssel abtippen:</div><code>${esc(data.totp.secret)}</code>
+      <label>Code aus der App<input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><div class="msg" role="alert"></div><button class="btn y">Einrichten</button>
+      <div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`}catch(e){h=`<form data-m="none"><div class="msg" role="alert">${esc(errTxt(e))}</div><button type="button" class="btn y" data-au="go">Nochmal versuchen</button><div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`}}
+  auB.innerHTML=h;const i=auB.querySelector('input');if(i&&mode!=='login')setTimeout(()=>i.focus(),50)}
+auB.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,m=f.dataset.m,d=Object.fromEntries(new FormData(f)),b=f.querySelector('.btn.y');if(m==='none')return;
+  if(b)b.disabled=true;msg('');try{
+  if(m==='login'){const{error}=await sb.auth.signInWithPassword({email:d.mail.trim(),password:d.pw});if(error)throw error;await gate()}
+  else if(m==='register'){const p=await pwProblem(d.pw,d.pw2,d.mail);if(p){msg(p);return}
+    const{data,error}=await sb.auth.signUp({email:d.mail.trim(),password:d.pw,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
+    if(data.user&&data.user.identities&&!data.user.identities.length)throw new Error('User already registered');
+    if(data.session)await gate();else authShow('sent',`Wir haben dir eine Mail an ${d.mail.trim()} geschickt. Tippe auf den Link darin, dann meldest du dich hier an.`)}
+  else if(m==='reset'){const{error}=await sb.auth.resetPasswordForEmail(d.mail.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;authShow('sent','Falls es ein Konto mit dieser E-Mail gibt, ist ein Link zum Zurücksetzen unterwegs.')}
+  else if(m==='newpw'){const p=await pwProblem(d.pw,d.pw2,'');if(p){msg(p);return}const{error}=await sb.auth.updateUser({password:d.pw});if(error)throw error;toast('Passwort geändert');await gate()}
+  else if(m==='enroll'){const{error}=await sb.auth.mfa.challengeAndVerify({factorId:AU.dataset.fid,code:d.code.trim()});if(error)throw error;toast('Zweiter Faktor ist eingerichtet');await gate()}
+  else if(m==='mfa'){const{data:fl}=await sb.auth.mfa.listFactors();const fa=fl&&fl.totp&&fl.totp[0];if(!fa){authShow('enroll');return}
+    const{error}=await sb.auth.mfa.challengeAndVerify({factorId:fa.id,code:d.code.trim()});if(error)throw error;const a=afterMfa;afterMfa=null;if(a)a();else await gate()}
+  }catch(x){msg(errTxt(x))}finally{if(b&&b.isConnected)b.disabled=false}});
+auB.addEventListener('click',e=>{const t=e.target.closest('[data-au]');if(!t)return;const a=t.dataset.au;if(a==='out')logout(true);else if(a==='go')gate();else authShow(a)});
+
+async function gate(){let ses=null;try{const r=await sb.auth.getSession();ses=r.data.session}catch(e){}
+  if(!ses){const own=lsg(OWN);if(own&&!navigator.onLine){me={id:own,offline:true};authHide();syncInfo();acctUI();return}me=null;acctUI();authShow('login');return}
+  const{data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(aal&&aal.currentLevel==='aal2')return enter(ses.user);
+  if(aal&&aal.nextLevel==='aal2')return authShow('mfa');
+  authShow('enroll')}
+async function enter(u){const prev=lsg(OWN);
+  if(prev&&prev!==u.id){S.clear();outbox={};saveOb();lss(LP,null);saveLocal()}
+  if(!prev&&S.size){for(const id of S.keys())outbox[id]=Date.now();saveOb();toast('Deine bisherigen Einträge werden in dein Konto übernommen')}
+  lss(OWN,u.id);me=u;authHide();acctUI();render();await sync();acctUI();pushRefresh()}
+async function logout(force){if(online())await flush();
+  if(!force&&Object.keys(outbox).length&&!confirm('Einige Änderungen sind noch nicht hochgeladen und gehen auf diesem Handy verloren. Trotzdem abmelden?'))return;
+  try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();if(s){if(online())await sb.from('push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}}catch(e){}
+  try{await sb.auth.signOut()}catch(e){}
+  S.clear();saveLocal();outbox={};saveOb();for(const k of['-pull','-owner','-cur','-drv','-bk'])lss(LS+k,null);me=null;render();acctUI();authShow('login')}
+
+// --- Konto-Bereich in der App ---
+function acctUI(){const el=$('#acct');if(!el)return;
+  if(!cloudOn){el.innerHTML='<p class="note">Konten sind noch nicht eingerichtet. Deine Daten liegen nur auf diesem Handy.</p>';pushUI();return}
+  if(!me){el.innerHTML='<p class="note">Nicht angemeldet.</p>';pushUI();return}
+  el.innerHTML=`<p class="note">Angemeldet als <b>${esc(me.email||'')}</b>${me.offline?' (offline)':''} · Zwei-Faktor aktiv ✓<br>Deine Einträge werden in deinem Konto gesichert und auf allen deinen Geräten abgeglichen.</p>
+  <div class="row"><button class="btn ghost" id="acSync">Jetzt abgleichen</button><button class="btn ghost" id="acPw">Passwort ändern</button></div>
+  <div class="row"><button class="btn ghost" id="acOut">Abmelden</button><button class="x" id="acDel">Konto löschen</button></div>`;pushUI()}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!cloudOn)return;
+  if(t.id==='acSync'){if(!online()){toast('Gerade offline');return}await sync();toast('Abgeglichen')}
+  else if(t.id==='acOut')logout();
+  else if(t.id==='acPw')authShow('newpw');
+  else if(t.id==='acDel')openSheet(`<h2>Konto löschen?</h2><form class="f"><p>Dein Konto und <b>alle</b> Einträge auf dem Server werden endgültig gelöscht. Speicher vorher eine Sicherung, wenn du die Daten behalten willst.</p><label>Zum Bestätigen LÖSCHEN eintippen<input name="ok" autocomplete="off"></label>${btns('Konto endgültig löschen')}</form>`,
+    d=>{if(d.ok.trim().toUpperCase()!=='LÖSCHEN'){toast('Bitte LÖSCHEN eintippen');return false}
+      sb.rpc('delete_my_account').then(({error})=>{if(error){toast('Nicht gelöscht: '+errTxt(error));return}outbox={};saveOb();logout(true);toast('Konto gelöscht')})});
+  else if(t.id==='puOn')pushOn().catch(x=>toast('Push nicht eingeschaltet: '+errTxt(x)));
+  else if(t.id==='puEdit')pushForm();
+  else if(t.id==='puTest'){t.disabled=true;try{const{data,error}=await sb.functions.invoke('push',{body:{test:true}});if(error)throw error;toast(data&&data.sent?'Test-Mitteilung verschickt':'Kein Gerät für Push eingetragen')}catch(x){toast('Test fehlgeschlagen: '+errTxt(x))}finally{t.disabled=false}}});
+
+// --- Push-Mitteilungen ---
+const PUSH_DEF=[{id:'start',on:true,t:'07:45',title:'Arbeitsbeginn',body:'Abfahrtskontrolle machen und Betriebsstunden eintragen.'},
+  {id:'pause',on:true,t:'12:30',title:'Pause',body:'Zeit für deine Pause.'},
+  {id:'end',on:true,t:'17:00',title:'Feierabend',body:'Runterfahren, Endkontrolle machen und Schicht beenden.'}];
+const pushCfg=()=>{const s=S.get('push');return PUSH_DEF.map(x=>({...x,days:zc().days,...((s&&s.items||[]).find(y=>y.id===x.id)||{})}))};
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function pushSub(){try{const reg=await navigator.serviceWorker.getRegistration();return reg&&await reg.pushManager.getSubscription()}catch(e){return null}}
+async function pushUI(){const el=$('#pushCard');if(!el)return;
+  if(!cloudOn||!me){el.innerHTML=`<p class="note">${cloudOn?'Push gibt es nach der Anmeldung.':'Push kommt, sobald die Konten eingerichtet sind.'}</p>`;return}
+  if(!pushOk()){el.innerHTML='<p class="note">Push geht nur in der App vom Home-Bildschirm (iPhone: iOS 16.4 oder neuer). Öffne die Seite in Safari → Teilen → „Zum Home-Bildschirm“.</p>';return}
+  const sub=await pushSub(),on=sub&&Notification.permission==='granted',P=pushCfg(),WDN=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  el.innerHTML=`<p class="note">${on?'Push ist an auf diesem Handy ✓ An Urlaubs-, Krank- und Gleittagen sowie Feiertagen in NRW kommt nichts.':'Mitteilungen aufs Handy zu festen Zeiten, auch wenn die App zu ist.'}</p>
+  <div class="list">${P.map(p=>`<div class="it"><div><b>${esc(p.title)}</b><div class="s">${esc(p.body)}</div></div><div class="v">${p.on?esc(p.t):'aus'}<div class="s">${p.days.map(d=>WDN[d]).join(' ')}</div></div></div>`).join('')}</div>
+  <div class="row">${on?'<button class="btn ghost" id="puTest">Test-Mitteilung</button>':'<button class="btn y" id="puOn">Push einschalten</button>'}<button class="btn ghost" id="puEdit">Zeiten ändern</button></div>`}
+async function pushOn(){if(!CL.vapid)throw new Error('Push ist auf dem Server noch nicht eingerichtet.');
+  const p=await Notification.requestPermission();if(p!=='granted'){toast('Nicht erlaubt – iPhone-Einstellungen › Mitteilungen › Bagger-Logbuch');return}
+  const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+  if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CL.vapid)});
+  await saveSub(s);if(!S.get('push'))put({id:'push',kind:'pcfg',items:pushCfg(),ts:Date.now()},true);await flush();toast('Push ist an');pushUI()}
+async function saveSub(s){const j=s.toJSON();const{error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,200),user_id:me.id});if(error)throw error}
+async function pushRefresh(){if(!online()||!pushOk()||Notification.permission!=='granted')return;const s=await pushSub();if(s)saveSub(s).catch(()=>{});pushUI()}
+function pushForm(){const P=pushCfg();openSheet(`<h2>Push-Zeiten</h2><form class="f"><p class="note">Kommen an deinen Arbeitstagen (${esc(zc().days.map(d=>['So','Mo','Di','Mi','Do','Fr','Sa'][d]).join(', '))} – änderbar unter „Meine Zeit“). Nicht an Urlaub, Krank, Gleittag und Feiertagen.</p>
+  ${P.map((p,i)=>`<div class="card" style="margin:0"><label class="cb" style="margin-top:0"><input type="checkbox" name="on${i}"${p.on?' checked':''}> <b>${esc(p.title)}</b></label>${timeIn('t'+i,'Uhrzeit',p.t)}<label>Text<input name="b${i}" value="${esc(p.body)}" maxlength="120"></label></div>`).join('')}
+  ${btns('Speichern')}</form>`,d=>{put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map((p,i)=>({id:p.id,title:p.title,on:!!d['on'+i],t:d['t'+i]||p.t,body:(d['b'+i]||p.body).trim(),days:zc().days}))});toast('Push-Zeiten gespeichert');pushUI()})}
+
+// --- Start ---
+async function cloudInit(){if(!cloudOn){acctUI();return}
+  const hash=location.hash,recovery=/type=recovery/.test(hash),confirmed=/type=(signup|email|invite)/.test(hash),bad=/error_description=([^&]+)/.exec(hash);
+  sb=supabase.createClient(CL.url,CL.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:LS+'-auth'}});
+  if(bad){history.replaceState(null,'',location.pathname);authShow('login',decodeURIComponent(bad[1].replace(/\+/g,' ')).includes('expired')?'Der Link ist abgelaufen. Bitte neu anfordern.':'Der Link war ungültig.');return}
+  if(recovery||confirmed){await new Promise(r=>setTimeout(r,300));history.replaceState(null,'',location.pathname)}
+  if(recovery){const{data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();if(aal&&aal.nextLevel==='aal2'&&aal.currentLevel!=='aal2'){afterMfa=()=>authShow('newpw');authShow('mfa')}else authShow('newpw');return}
+  if(confirmed){authShow('confirmed');return}
+  await gate()}
+window.addEventListener('online',()=>{if(cloudOn&&me&&me.offline)gate();else if(online())sync()});
+window.addEventListener('offline',syncInfo);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&online())sync()});
+setInterval(()=>{if(!document.hidden&&online())sync()},60000);
+cloudInit();
+
 // ----- Offline & Speicher -----
-$('#sync').textContent='Gespeichert auf diesem Handy · funktioniert auch ohne Netz';
+if(!cloudOn)$('#sync').textContent='Gespeichert auf diesem Handy · funktioniert auch ohne Netz';
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});

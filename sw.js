@@ -1,7 +1,7 @@
 // Bagger-Logbuch: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const CACHE = 'bagger-logbuch-' + VERSION;
-const CORE = ['./', './index.html', './jspdf.umd.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CORE = ['./', './index.html', './jspdf.umd.min.js', './supabase.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
@@ -19,6 +19,11 @@ self.addEventListener('fetch', e => {
       .catch(() => caches.match('./index.html')));
     return;
   }
+  // Verbindungsdaten immer frisch holen
+  if (url.origin === location.origin && url.pathname.endsWith('/config.js')) {
+    e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); return r; }).catch(() => caches.match(req)));
+    return;
+  }
   // Eigene Dateien und Schriften: Cache zuerst, im Hintergrund auffrischen
   if (url.origin === location.origin || /fonts\.(googleapis|gstatic)\.com$/.test(url.hostname)) {
     e.respondWith(caches.open(CACHE).then(async c => {
@@ -27,4 +32,20 @@ self.addEventListener('fetch', e => {
       return hit || net;
     }));
   }
+});
+
+// ----- Push-Mitteilungen -----
+self.addEventListener('push', e => {
+  let m = {};
+  try { m = e.data ? e.data.json() : {}; } catch (x) { m = { body: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(m.title || 'Bagger-Logbuch', {
+    body: m.body || '', tag: m.tag || 'logbuch', icon: './icon-192.png', badge: './icon-192.png', data: { url: './' }
+  }));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) if ('focus' in c) return c.focus();
+    return self.clients.openWindow('./');
+  }));
 });
