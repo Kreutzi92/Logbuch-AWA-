@@ -1,7 +1,7 @@
 {
-  "name": "Bagger-Logbuch",
-  "short_name": "Bagger",
-  "description": "Tagesbericht, Tanken, Wartung und Arbeitszeit für Baumaschinen",
+  "name": "Schichtwerk",
+  "short_name": "Schichtwerk",
+  "description": "Schicht, Maschine, Zeit: Zeiterfassung, Tagesbericht, Tanken und Wartung für Baumaschinenfahrer",
   "lang": "de",
   "start_url": "./",
   "scope": "./",

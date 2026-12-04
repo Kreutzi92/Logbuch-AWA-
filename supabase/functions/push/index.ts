@@ -1,4 +1,4 @@
-// Bagger-Logbuch: verschickt die Push-Mitteilungen.
+// Schichtwerk: verschickt die Push-Mitteilungen.
 // Aufruf 1: jede Minute per pg_cron (Header x-cron-secret) -> alle fälligen Mitteilungen.
 // Aufruf 2: aus der App mit Anmeldung, Body {test:true} -> Test-Mitteilung an den eigenen Account.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     const { data: u } = await admin.auth.getUser(jwt);
     if (!u?.user) return json({ error: "unauthorized" }, 401);
-    const n = await send(u.user.id, { title: "Test-Mitteilung", body: "Push klappt – das Logbuch erinnert dich zu deinen Zeiten.", tag: "test" });
+    const n = await send(u.user.id, { title: "Test-Mitteilung", body: "Push klappt – Schichtwerk erinnert dich zu deinen Zeiten.", tag: "test" });
     return json({ sent: n });
   }
   // Minütlicher Lauf

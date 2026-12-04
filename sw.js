@@ -1,5 +1,5 @@
-// Bagger-Logbuch: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v18';
+// Schichtwerk: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
+const VERSION = 'v19';
 const CACHE = 'bagger-logbuch-' + VERSION;
 const CORE = ['./', './index.html', './jspdf.umd.min.js', './supabase.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
@@ -38,7 +38,7 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (x) { m = { body: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(m.title || 'Bagger-Logbuch', {
+  e.waitUntil(self.registration.showNotification(m.title || 'Schichtwerk', {
     body: m.body || '', tag: m.tag || 'logbuch', icon: './icon-192.png', badge: './icon-192.png', data: { url: './' }
   }));
 });

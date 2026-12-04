@@ -1,4 +1,4 @@
-# Logbuch AWA
+# Schichtwerk
 
 Persönliches Logbuch für Baumaschinen als Web-App (PWA) fürs Handy:
 Tagesbericht mit Abfahrtskontrolle, Wochenansicht, Tanken (HVO 100 / AdBlue),

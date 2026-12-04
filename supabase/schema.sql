@@ -1,4 +1,4 @@
--- Bagger-Logbuch: Datenbank für Konten, Sync und Push.
+-- Schichtwerk: Datenbank für Konten, Sync und Push.
 -- Jeder Nutzer sieht und ändert nur seine eigenen Zeilen, und nur nach
 -- Anmeldung MIT zweitem Faktor (aal2).
 
