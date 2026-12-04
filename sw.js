@@ -1,7 +1,7 @@
 // Bagger-Logbuch: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v7';
+const VERSION = 'v8';
 const CACHE = 'bagger-logbuch-' + VERSION;
-const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const CORE = ['./', './index.html', './jspdf.umd.min.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
