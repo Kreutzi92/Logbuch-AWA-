@@ -203,7 +203,6 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
   <div class="card" id="shiftCard"></div>
   <h2>Heute zu tun</h2>
   <div class="card todo" id="todo"></div>
-  <div class="row" style="margin-top:0"><button class="lnk" data-rem="1">Erinnerungen als Mitteilung aufs Handy einrichten</button></div>
   <h2>Meine Zeit</h2>
   <div class="card" id="zeitCard"></div>
   <div id="alerts"></div>
@@ -230,7 +229,7 @@ table.wk{border-radius:16px;overflow:hidden;background:var(--card)}
   <h2>Meine Erinnerungen</h2>
   <p class="note">Was nicht auf dem Bogen steht, aber regelmäßig ansteht, z. B. Greifer und Bolzen abschmieren. Fällig nach Bst. oder Tagen, je nachdem, was zuerst erreicht ist.</p>
   <div class="card" id="taskList"></div>
-  <div class="row"><button class="btn ghost" id="editTasks">Erinnerungen bearbeiten</button><button class="btn y" data-rem="1">Erinnerungen aufs Handy</button></div>
+  <div class="row"><button class="btn ghost" id="editTasks">Erinnerungen bearbeiten</button></div>
 </section>
 
 <section id="v-verlauf" hidden>
@@ -642,33 +641,8 @@ async function weekPdf(){const cm=curM();if(!cm){toast('Zuerst ein Gerät anlege
   finally{btn.disabled=false;btn.textContent='PDF wie Bogen'}}
 $('#wPdf').addEventListener('click',weekPdf);
 const APPURL=location.origin+location.pathname;
-// ----- Erinnerungen aufs Handy: Kalender (.ics) + Zahl am App-Symbol -----
-const addMin=(t,n)=>{const[h,m]=t.split(':').map(Number),x=((h*60+m+n)%1440+1440)%1440;return pad(Math.floor(x/60))+':'+pad(x%60)};
-function remDefaults(){const c=zc();return[
- {id:'start',on:true,t:addMin(c.sb,15),days:'work',title:'Abfahrtskontrolle & Bst. eintragen',desc:'Tägliche Abfahrtskontrolle abhaken und Betriebsstunden bei Arbeitsbeginn eintragen.'},
- {id:'end',on:true,t:addMin(c.se,-20),days:'work',title:'Endreinigung & Schicht beenden',desc:'Kabine reinigen, Schicht in der App beenden, Pausen prüfen.'},
- {id:'clean',on:true,t:'11:00',days:'TH',title:'Wöchentliche Reinigung',desc:'Außenreinigung, Kühler, Drehkranz und Antriebsstrang von Bändern – was ist diese Woche noch offen?'},
- {id:'week',on:true,t:addMin(c.se,-45),days:'FR',title:'Wochenbericht & Sicherung',desc:'Wochenbericht übertragen (PDF wie Bogen) und Sicherung in iCloud speichern.'}]}
-const remCfg=()=>{const s=S.get('rem'),d=remDefaults();return s&&s.items?d.map(x=>({...x,...(s.items.find(y=>y.id===x.id)||{})})):d};
-const icsEsc=s=>String(s).replace(/[\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
-function buildIcs(items){const c=zc(),BY=['SU','MO','TU','WE','TH','FR','SA'],work=c.days.map(i=>BY[i]).join(','),st=monday(dstr(new Date())).replace(/-/g,''),stamp=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
-  let o='BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Bagger-Logbuch//DE\r\nCALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:Bagger-Logbuch\r\n';
-  for(const it of items){if(!it.on||!it.t)continue;const[h,m]=it.t.split(':');
-    o+=`BEGIN:VEVENT\r\nUID:bagger-logbuch-${it.id}\r\nDTSTAMP:${stamp}\r\nDTSTART:${st}T${h}${m}00\r\nDURATION:PT5M\r\nRRULE:FREQ=WEEKLY;BYDAY=${it.days==='work'?work:it.days}\r\nSUMMARY:${icsEsc(it.title)}\r\nDESCRIPTION:${icsEsc(it.desc+'\nApp: '+APPURL)}\r\nURL:${APPURL}\r\nTRANSP:TRANSPARENT\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\nDESCRIPTION:${icsEsc(it.title)}\r\nTRIGGER:PT0M\r\nEND:VALARM\r\nEND:VEVENT\r\n`}
-  return o+'END:VCALENDAR\r\n'}
+// ----- Zahl am App-Symbol (nur installierte App, nur mit Erlaubnis) -----
 const badgeOk=()=>!window.claude&&'setAppBadge' in navigator&&'Notification' in window;
-function remForm(){const R=remCfg(),dl=d=>d==='work'?'Arbeitstage':d==='TH'?'donnerstags':'freitags';
-  openSheet(`<h2>Erinnerungen aufs Handy</h2><form class="f">
-  <p class="note">Die App erstellt eine Kalenderdatei. Einmal in den iPhone-Kalender übernehmen – dann kommen die Mitteilungen vom iPhone selbst, ganz ohne Server.</p>
-  ${R.map((r,i)=>`<div class="card" style="margin:0"><label class="cb" style="margin-top:0"><input type="checkbox" name="on${i}"${r.on?' checked':''}> <b>${esc(r.title)}</b></label><div class="note">${esc(r.desc)}</div>${timeIn('t'+i,dl(r.days)+' um',r.t)}</div>`).join('')}
-  ${badgeOk()?`<div class="card" style="margin:0"><b>Zahl am App-Symbol</b><div class="note">Zeigt am gelben Bagger-Symbol, wie viele Punkte bei „Heute zu tun“ offen sind.</div><div class="row"><button type="button" class="btn ghost" id="badgeOn">${Notification.permission==='granted'?'Ist eingeschaltet ✓':'Einschalten'}</button></div></div>`:''}
-  ${btns('Kalenderdatei erstellen')}</form>`,
-  d=>{const items=R.map((r,i)=>({...r,on:!!d['on'+i],t:d['t'+i]||r.t}));put({id:'rem',kind:'rcfg',items:items.map(({id,on,t})=>({id,on,t})),ts:Date.now()},true);
-    if(!items.some(x=>x.on)){toast('Keine Erinnerung ausgewählt');return false}
-    const blob=new Blob([buildIcs(items)],{type:'text/calendar'}),name='Bagger-Logbuch-Erinnerungen.ics';
-    if(window.claude)offerFile(name,blob,'text/calendar');else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)}
-    toast('Datei öffnen → „Alle hinzufügen“')});
-  const b=sheet.querySelector('#badgeOn');if(b)b.addEventListener('click',async()=>{try{const p=await Notification.requestPermission();b.textContent=p==='granted'?'Ist eingeschaltet ✓':'Nicht erlaubt – in den iPhone-Einstellungen freigeben';render()}catch(e){}})}
 function setBadge(n){try{if(!badgeOk()||Notification.permission!=='granted')return;(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}}
 // ----- Export -----
 function csv(){const qq=v=>`"${String(v??'').replace(/"/g,'""')}"`,fx=n=>n==null?'':String(n).replace('.',',');
@@ -722,7 +696,6 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.id==='stop'){const r=run(),s=new Date(r.start),pmin=Math.round(pauseMs(r)/60000),h=(Date.now()-r.start)/36e5;shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:pmin||arbzgPause(h),bst0:r.bst0??day(dstr(s),r.m||(curM()||{}).id).bst})}
   else if(t.id==='cancelRun'){const old=run();del('run');toast('Schicht verworfen',()=>put(old))}
   else if(t.id==='editTasks')tasksForm();
-  else if(t.dataset.rem)remForm();
   else if(t.id==='mList')machList();else if(t.id==='addM')machForm()});
 $('#mSel').addEventListener('change',e=>setCur(e.target.value));
 {const bm=document.querySelector('.meter>div:first-child');bm.setAttribute('role','button');bm.tabIndex=0;bm.addEventListener('click',bstForm);bm.addEventListener('keydown',e=>{if(e.key==='Enter')bstForm()})}
