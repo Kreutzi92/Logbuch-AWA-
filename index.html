@@ -551,7 +551,7 @@ function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=
 const HC={};function hol(y){if(HC[y])return HC[y];const o=easter(y);return HC[y]={[`${y}-01-01`]:'Neujahr',[addD(o,-2)]:'Karfreitag',[addD(o,1)]:'Ostermontag',[`${y}-05-01`]:'Tag der Arbeit',[addD(o,39)]:'Christi Himmelfahrt',[addD(o,50)]:'Pfingstmontag',[addD(o,60)]:'Fronleichnam',[`${y}-10-03`]:'Tag der Deutschen Einheit',[`${y}-11-01`]:'Allerheiligen',[`${y}-12-25`]:'1. Weihnachtstag',[`${y}-12-26`]:'2. Weihnachtstag'}}
 const holName=(d,c)=>c.fs==='NRW'?hol(+d.slice(0,4))[d]||null:null;
 const isWork=(d,c)=>c.days.includes(pdate(d).getDay())&&!holName(d,c);
-const sollD=(d,c)=>isWork(d,c)&&!(absOn(d)&&absOn(d).typ==='Frei')?perDay(c):0;
+const sollD=(d,c)=>!(c.eintritt&&d<c.eintritt)&&isWork(d,c)&&!(absOn(d)&&absOn(d).typ==='Frei')?perDay(c):0;
 const absOn=d=>S.get('a-'+d);
 const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag'||a.typ==='Frei')return 0;return perDay(c)*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
 function istMap(){const M={};for(const e of all('shift'))M[e.date]=(M[e.date]||0)+shiftHours(e);return M}
@@ -560,7 +560,9 @@ const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
 function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).sort();return ds[0]||dstr(new Date())}
 function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
 function saldo(c,I){let s=c.s0||0;const td=dstr(new Date());for(let d=zStart(c);d<=td;d=addD(d,1))s+=dayRow(d,c,I).diff;return s}
-function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,rest:c.ul+(c.rest||0)-t-pl}}
+function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,ul:ulYear(c,y),rest:ulYear(c,y)+(c.rest||0)-t-pl}}
+// TVöD § 26: im Eintrittsjahr 1/12 je vollem Monat, ab halbem Tag aufrunden
+function ulYear(c,y){const e=c.eintritt;if(!e||e.slice(0,4)!==y)return c.ul;if(e.slice(0,4)>y)return 0;const m=+e.slice(5,7),full=e.slice(8)==='01'?13-m:12-m,v=c.ul*full/12;return v%1>=.5?Math.ceil(v):Math.floor(v)}
 const ABK={Urlaub:'Urlaub',Krank:'Krank',Gleittag:'Gleit',Feiertag:'Feiert.',Sonstiges:'Sonst.',Frei:'Frei'};
 const liveH=()=>{const r=run();return r&&dstr(new Date(r.start))===dstr(new Date())?Math.max(0,(Date.now()-r.start-pauseMs(r))/36e5):0};
 function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),lv=liveH();let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
@@ -577,6 +579,7 @@ function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),
     const bar=run_?'run':!fut&&(rr.ist||sd)&&!(a&&a.typ==='Frei')?(rr.diff<-0.004&&!isT?'neg':'ok'):'';
     cells+=`<button class="wcell${isT?' t':''}${a||h||!sd&&!rr.ist?' off':''}${fut?' fut':''}" data-dedit="${d}"><small>${WS[i]}</small><small>${pdate(d).getDate()}.</small><b>${esc(val)}</b><i class="${bar}"></i></button>`}
   $('#zeitCard').innerHTML=`<div class="wstrip" style="--n:${n}">${cells}</div>
+  ${c.eintritt&&tenure(c.eintritt)?`<p class="note">Im Betrieb seit ${pdate(c.eintritt).toLocaleDateString('de-DE')} · ${tenure(c.eintritt)}</p>`:''}
   <div class="row"><button class="btn ghost sm" data-z="abs">Urlaub / Abwesenheit</button><button class="btn ghost sm" data-z="konto">Zeitkonto</button><button class="btn ghost sm" data-z="set">Einstellungen</button></div>`;
   $('#quick').innerHTML=[['fuel','⛽','Tanken'],['tab:heute','✓','Kontrolle'],['shift','＋','Nachtragen'],['abs','🌴','Urlaub'],['konto','±','Zeitkonto'],['pdf','⎙','Wochen-PDF'],['mach','🚜','Geräte'],['menu','☰','Alles']].map(([k,i,l])=>`<button class="qa" data-nav="${k}"><span>${i}</span>${l}</button>`).join('')}
 function dayEdit(d){const c=zc(),sh=all('shift').filter(e=>e.date===d).sort((a,b)=>a.start.localeCompare(b.start)),a=absOn(d),h=holName(d,c),rr=dayRow(d,c,istMap());
@@ -620,6 +623,7 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
   ${first?'<p class="note">Einmal ausfüllen – danach läuft die Zeiterfassung automatisch. Alles lässt sich später unter „Meine Zeit › Einstellungen“ ändern.</p>':''}
   <label>Dein Vorname (für die Begrüßung)<input name="name" value="${esc(c.name||'')}" autocomplete="given-name"></label>
   <h3>Vertrag</h3><div class="g2"><label>Wochenstunden laut Vertrag<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
+  <label>Im Betrieb seit (Eintrittsdatum)<input type="date" name="eintritt" value="${esc(c.eintritt||'')}"></label><div class="note" id="tenHint" style="margin-top:-6px"></div>
   <label>Arbeitswoche<select name="wm"><option value="5"${!c.mod6?' selected':''}>Montag bis Freitag</option><option value="6"${c.mod6?' selected':''}>Montag bis Samstag, ein freier Tag pro Woche</option></select></label>
   <h3>Stempelzeiten</h3><div class="g2">${timeIn('sb','Arbeitsbeginn (Kommen)',c.sb,1)}${timeIn('se','Arbeitsende (Gehen)',c.se,1)}</div>
   <div class="g2">${timeIn('ps','Pause ab',c.ps||'12:30')}<label>Pause (Minuten)<input name="sp" inputmode="numeric" value="${c.sp}"></label></div>
@@ -632,7 +636,8 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
   ${btns(first?'Fertig – loslegen':'Speichern')}</form>`,
   d=>{const mod6=d.wm==='6',days=mod6?[1,2,3,4,5,6]:[1,2,3,4,5],auto=!!d.auto;
     if(tmin(d.se)<=tmin(d.sb)){toast('Arbeitsende muss nach Arbeitsbeginn liegen');return false}
-    put({id:'zeit',kind:'zcfg',name:(d.name||'').trim(),wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
+    if(d.eintritt&&d.start&&d.start<d.eintritt)d.start=d.eintritt;
+    put({id:'zeit',kind:'zcfg',name:(d.name||'').trim(),eintritt:d.eintritt||'',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
     if(auto){const td0=dstr(new Date()),st0=d.start&&d.start<td0?d.start:td0,A0=S.get('auto');if(!A0||!c.auto||!c.setup)put({id:'auto',kind:'autost',v:2,until:addD(st0<addD(td0,-31)?addD(td0,-31):st0,-1),runDay:A0&&A0.runDay||'',ts:Date.now()},true)}
     if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
     render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
@@ -640,7 +645,8 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
     const lawP=arbzgPause(net);
     $('#zCalc').innerHTML=brut>0?`<div class="zs"><div><span>Arbeit pro Tag</span><b>${hm(net)}</b></div><div><span>pro Woche (5 Tage)</span><b>${hm(net*wd)}</b></div><div><span>zum Vertrag</span><b class="${diff<-0.004?'neg':'pos'}">${fh(diff)}</b></div></div>
       ${sp<lawP?`<div class="note neg">Laut Arbeitszeitgesetz brauchst du bei ${hm(net)} h Arbeit mindestens ${lawP} min Pause.</div>`:''}<div class="note">Pause wird abgezogen, die Rüstzeit am Abend zählt als Arbeitszeit, weil sie in der Stempelzeit liegt.</div>`:''};
-  f.addEventListener('input',calc);f.addEventListener('change',calc);calc()}
+  const ten=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#tenHint').textContent=!e?'':e>dstr(new Date())?'Eintritt liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({ul:num(f.ul.value)||0,eintritt:e},y)} Tage (1/12 je vollem Monat)`:'')+(f.start.value&&f.start.value<e?' · Zeitkonto beginnt dann ab Eintritt':'')};
+  f.addEventListener('input',calc);f.addEventListener('change',calc);f.addEventListener('change',ten);f.ul.addEventListener('input',ten);calc();ten()}
 // ----- Freier Tag pro Woche (Mo–Sa-Woche) -----
 const freeOf=mo=>{const w=S.get('fw-'+mo);if(w)return w.day||null;for(let i=0;i<6;i++){const a=absOn(addD(mo,i));if(a&&a.typ==='Frei')return addD(mo,i)}return undefined};
 function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);if(a&&a.typ==='Frei')del('a-'+d)}
@@ -703,20 +709,19 @@ function payLine(){const s=payStats();if(!s||!s.P.show)return'';const nx=s.next;
   const nxt=nx?(nx.months<=0?`Stufe ${nx.stufe} ist erreicht – bitte in „Gehalt“ eintragen`:`Stufe ${nx.stufe} in ${nx.months} ${nx.months===1?'Monat':'Monaten'}${nx.pct?` (+${nx.pct.toLocaleString('de-DE',{maximumFractionDigits:1})} %)`:''}`):s.P.stufe>=6?'Endstufe erreicht':'';
   return`<div class="glines"><button class="gline pay" data-pay="1"><span>💶</span><div><small>Monat ${Math.round(s.pct)} % geschafft${nxt?' · '+esc(nxt):''}</small><b class="pv">Tippen zum Anzeigen · ••••</b></div></button></div>`}
 let payT=0;function payReveal(b){const s=payStats();if(!s)return payForm();const v=b.querySelector('.pv');if(b.dataset.open){delete b.dataset.open;v.textContent='Tippen zum Anzeigen · ••••';return}
-  b.dataset.open=1;v.textContent=`ca. ${eur(s.earned)} brutto${s.netQ?' · '+eur(s.earned*s.netQ)+' netto':''} · heute +${eur(s.today*(s.netQ||1))}${s.netQ?'':' brutto'}${s.P.eintritt&&tenure(s.P.eintritt)?' · '+tenure(s.P.eintritt)+' im Betrieb':''}`;clearTimeout(payT);payT=setTimeout(()=>{if(b.isConnected){delete b.dataset.open;v.textContent='Tippen zum Anzeigen · ••••'}},15000)}
-function payForm(){const P=pc()||{tarif:'TVöD-VKA',eg:'',stufe:2,seit:'',eintritt:'',brutto:null,zul:0,netto:null,show:true};
+  b.dataset.open=1;v.textContent=`ca. ${eur(s.earned)} brutto${s.netQ?' · '+eur(s.earned*s.netQ)+' netto':''} · heute +${eur(s.today*(s.netQ||1))}${s.netQ?'':' brutto'}`;clearTimeout(payT);payT=setTimeout(()=>{if(b.isConnected){delete b.dataset.open;v.textContent='Tippen zum Anzeigen · ••••'}},15000)}
+function payForm(){const P=pc()||{tarif:'TVöD-VKA',eg:'',stufe:2,seit:'',brutto:null,zul:0,netto:null,show:true};
   openSheet(`<h2>Gehalt &amp; Einstufung</h2><form class="f"><p class="note">Nur zum Spaß und als Schätzung – keine Gehaltsabrechnung. Beträge sind auf dem Dashboard verdeckt und erscheinen erst nach Antippen.</p>
   <label>Tarif<select name="tarif">${['TVöD-VKA','TV-V','anderer'].map(t=>`<option${P.tarif===t?' selected':''}>${t}</option>`).join('')}</select></label>
   <div class="g2"><label>Entgeltgruppe<input name="eg" inputmode="numeric" value="${esc(P.eg)}" placeholder="z. B. 6"></label><label>Stufe<select name="stufe">${[1,2,3,4,5,6].map(i=>`<option${+P.stufe===i?' selected':''}>${i}</option>`).join('')}</select></label></div>
-  <label>Im Betrieb seit (Eintrittsdatum)<input type="date" name="eintritt" value="${esc(P.eintritt||'')}"></label><div class="note" id="tenHint">${P.eintritt?'Betriebszugehörigkeit: '+tenure(P.eintritt):''}</div>
   <label>In dieser Stufe seit<input type="month" name="seit" value="${esc(P.seit||'')}"></label>
   <div class="g2"><label>Tabellenentgelt brutto €/Monat<input name="brutto" inputmode="decimal" value="${inV(P.brutto)}" placeholder="laut Abrechnung"></label><label>Feste Zulagen €/Monat<input name="zul" inputmode="decimal" value="${inV(P.zul)}"></label></div>
   <div class="note" id="payHint"></div>
   <label>Netto laut letzter Abrechnung (optional)<input name="netto" inputmode="decimal" value="${inV(P.netto)}" placeholder="für die Netto-Schätzung"></label>
   <label class="cb"><input type="checkbox" name="show"${P.show!==false?' checked':''}> Auf dem Dashboard anzeigen</label>
   <p class="note">Gezählt werden gearbeitete Stunden bis zum Tagessoll sowie Urlaub und Krank. Gleitzeit-Plus und Jahressonderzahlung zählen nicht mit. Stufenaufstieg nach § 16 TVöD (Stufe 1→2 nach 1 Jahr, 2→3 nach 2, 3→4 nach 3, 4→5 nach 4, 5→6 nach 5 Jahren).</p>${btns('Speichern')}</form>`,
-  d=>{put({id:'pay',kind:'pay',tarif:d.tarif,eg:d.eg.trim(),stufe:+d.stufe,seit:d.seit||(d.eintritt?d.eintritt.slice(0,7):''),eintritt:d.eintritt||'',brutto:num(d.brutto),zul:num(d.zul)||0,netto:num(d.netto),show:!!d.show,ts:Date.now()});toast('Gespeichert')});
-  const f=sheet.querySelector('form');f.eintritt.addEventListener('change',()=>{$('#tenHint').textContent=f.eintritt.value?'Betriebszugehörigkeit: '+(tenure(f.eintritt.value)||'beginnt erst'):'';if(!f.seit.value&&f.eintritt.value)f.seit.value=f.eintritt.value.slice(0,7)});const hint=()=>{const v=tabVal(f.tarif.value,f.eg.value,+f.stufe.value),T=TAB[f.tarif.value];
+  d=>{put({id:'pay',kind:'pay',tarif:d.tarif,eg:d.eg.trim(),stufe:+d.stufe,seit:d.seit||'',brutto:num(d.brutto),zul:num(d.zul)||0,netto:num(d.netto),show:!!d.show,ts:Date.now()});toast('Gespeichert')});
+  const f=sheet.querySelector('form');if(!f.seit.value&&zc().eintritt)f.seit.value=zc().eintritt.slice(0,7);const hint=()=>{const v=tabVal(f.tarif.value,f.eg.value,+f.stufe.value),T=TAB[f.tarif.value];
     $('#payHint').innerHTML=v?`Tabelle ${esc(f.tarif.value)} E ${esc(f.eg.value)} Stufe ${f.stufe.value}: ca. <b>${v.toLocaleString('de-DE',{minimumFractionDigits:2})} €</b> (gültig bis ${pdate(T.bis).toLocaleDateString('de-DE')}, ohne Gewähr). <button type="button" class="x" id="payUse">übernehmen</button>`:'Für diese Einstufung ist keine Tabelle hinterlegt – bitte das Tabellenentgelt von deiner Abrechnung eintragen.';
     const u=$('#payUse');if(u)u.onclick=()=>{f.brutto.value=String(v).replace('.',',')}};
   f.addEventListener('change',hint);f.eg.addEventListener('input',hint);hint();if(!P.brutto){const v=tabVal(P.tarif,P.eg,P.stufe);if(v)f.brutto.value=String(v).replace('.',',')}}
@@ -909,7 +914,8 @@ function greifSet(tasks,v){const td=dstr(new Date());let T=tasks.map(t=>({...t})
   const n=v==='bst'?{...g,h:10,d:0,wd:null,mode:'bst'}:v?{...g,h:0,d:0,wd:+v,wdFrom:g.wd===+v&&g.wdFrom?g.wdFrom:td,mode:'wd'}:g;
   if(i>=0)T[i]=n;else T.unshift(n);return T}
 // Alte Standard-Aufgaben entfernen, die jetzt im Tagesbericht stehen
-function migrate(){for(const m of machines()){if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}const n=S.get(m.id);if(n&&(n.tasks||[]).some(x=>x.id==='dkv'))put({...n,tasks:n.tasks.filter(x=>x.id!=='dkv')},true)}}
+function migrate(){const pp=S.get('pay'),zz=S.get('zeit');if(pp&&pp.eintritt&&zz){if(!zz.eintritt)put({...zz,eintritt:pp.eintritt},true);const{eintritt,...rest}=pp;put(rest,true)}
+for(const m of machines()){if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}const n=S.get(m.id);if(n&&(n.tasks||[]).some(x=>x.id==='dkv'))put({...n,tasks:n.tasks.filter(x=>x.id!=='dkv')},true)}}
 
 const PDFLIB='jspdf.umd.min.js';
 // ----- Wochenbericht als PDF im Layout des Bogens -----
