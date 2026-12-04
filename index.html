@@ -933,7 +933,8 @@ function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const 
   if(A.until<addD(td,-1))A.until=addD(td,-1);
   // heute
   const r=run(),sbm=tmin(c.sb),sem=tmin(c.se),psm=c.ps?tmin(c.ps):null;
-  if(r&&r.auto){const rd=dstr(new Date(r.start));
+  if(r&&r.auto&&dstr(new Date(r.start))===td&&free(td)&&!hasShift(td)){del('run');A.runDay=td;A.until=td;toast('Heute frei – automatische Schicht beendet')}
+  else if(r&&r.auto){const rd=dstr(new Date(r.start));
     if(rd===td&&nm>=sem){mk(td,tstr(new Date(r.start)),rp(r),rx(r));del('run');A.until=td}
     else if(rd===td&&psm!=null&&c.sp){const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);
       if(!r.ap&&!r.ps&&nm>=psm&&nm<psm+c.sp)put({...r,ps:pst.getTime(),ap:1,apAuto:1},true);
@@ -1039,7 +1040,7 @@ function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date()
   $('#alerts').innerHTML=al.join('');
   $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),here=r&&r.m===m.id;
     return `<button class="tile${here?' on':''}" data-tile="${esc(m.id)}"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span><span class="s">Bst. ${b==null?'–':f1(b)}</span>
-    <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
+    <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}${offDay(td)?'<span class="tag g">heute frei</span>':`<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>`}${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
   renderGreet();tick();renderHub()}
 // ----- Übersichten: Start, Geräte, Gerät, Meine Zeit -----
 const MAINV=['start','geraete','zeit','verlauf'],SUBV={gdetail:'geraete',heute:'gdetail',woche:'gdetail',wartung:'gdetail'};
@@ -1060,7 +1061,7 @@ function mStats(m){const td=dstr(new Date()),D=day(td,m.id),T=m.tasks||DEFAULT_T
 function mCard(m){const s=mStats(m),cm=curM();
   return dtile({cls:'wide'+(s.dmg.length||s.due.length?' alert':'')+(s.here?' hl':''),attr:`data-gm="${esc(m.id)}"`,k:s.here?'Hier sitze ich':cm&&cm.id===m.id?'Ausgewählt':'Gerät',
     body:`<span class="mh"><span class="ic">${icon(m)}</span><span><b>${esc(m.name)}</b><span>${esc(m.model||m.typ||'')}</span></span></span>
-    <span class="mk"><div><b>${s.b==null?'–':f1(s.b)}</b><span>Bst.</span></div><div><b class="${s.n===DAILY.length?'':'neg'}">${s.n}/${DAILY.length}</b><span>Kontrolle heute</span></div><div><b class="${s.due.length?'neg':''}">${s.due.length?s.due.length+' fällig':'ok'}</b><span>Wartung</span></div></span>`,
+    <span class="mk"><div><b>${s.b==null?'–':f1(s.b)}</b><span>Bst.</span></div><div>${offDay()?'<b>frei</b>':`<b class="${s.n===DAILY.length?'':'neg'}">${s.n}/${DAILY.length}</b>`}<span>Kontrolle heute</span></div><div><b class="${s.due.length?'neg':''}">${s.due.length?s.due.length+' fällig':'ok'}</b><span>Wartung</span></div></span>`,
     sub:[s.last?`Zuletzt getankt ${fde(s.last.date)} · ${f1(s.last.liter)} l`:'Noch nicht getankt',s.dmg.length?'<b class="neg">Schaden offen</b>':''].filter(Boolean).join(' · ')})}
 function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=istMap();
   document.querySelectorAll('.bkn').forEach(e=>e.textContent=cm?cm.name:'Gerät');
@@ -1069,7 +1070,7 @@ function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=i
     gd.innerHTML=`<div class="gtitle"><span class="ic">${icon(cm)}</span><div><b class="gn">${esc(cm.name)}</b><span>${esc(cm.model||cm.typ||'')}${s.here?' · hier sitze ich':''}</span></div></div>
     <div class="dash">
     ${dtile({attr:'data-hub="bst"',k:'Betriebsstunden',i:'⏱',val:s.b==null?'–':f1(s.b),sub:'antippen zum Eintragen'})}
-    ${dtile({cls:s.n===DAILY.length?'':'alert',attr:`data-go="heute" data-gid="${id}"`,k:'Kontrolle heute',i:'✓',val:`${s.n}<small>/ ${DAILY.length}</small>`,vc:s.n===DAILY.length?'pos':'',sub:s.n===DAILY.length?'alles abgehakt':'Abfahrtskontrolle & Tagesbericht'})}
+    ${offDay()?dtile({attr:`data-go="heute" data-gid="${id}"`,k:'Kontrolle heute',i:'☀',val:'frei',sub:'heute keine täglichen Arbeiten'}):dtile({cls:s.n===DAILY.length?'':'alert',attr:`data-go="heute" data-gid="${id}"`,k:'Kontrolle heute',i:'✓',val:`${s.n}<small>/ ${DAILY.length}</small>`,vc:s.n===DAILY.length?'pos':'',sub:s.n===DAILY.length?'alles abgehakt':'Abfahrtskontrolle & Tagesbericht'})}
     ${dtile({cls:s.due.length?'alert':'',attr:`data-go="wartung" data-gid="${id}"`,k:'Wartung',i:'🔧',val:s.due.length?s.due.length+' fällig':'alles ok',vc:s.due.length?'neg':'',sub:s.due.length?esc(s.due.map(x=>x.t.name).join(', ')):s.next?'als Nächstes: '+esc(s.next.t.name):'keine Erinnerungen'})}
     ${dtile({attr:`data-go="woche" data-gid="${id}"`,k:'Wochenbericht',i:'▦',val:'KW '+kw(td),sub:`${s.wd} ${s.wd===1?'Tag':'Tage'} erfasst · PDF wie Bogen`})}
     ${dtile({attr:'data-hub="fuelv"',k:'Tanken',i:'⛽',val:s.last?f1(s.last.liter)+'<small>l</small>':'–',sub:s.last?`zuletzt ${fde(s.last.date)}${s.avg!=null?' · Ø '+f1(s.avg)+' l/Bst.':''}`:'noch nicht getankt'})}
@@ -1173,18 +1174,22 @@ function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl
   const ds=$('#dashSub');if(ds)ds.textContent=`seit ${tstr(new Date(r.start))} Uhr · Pause ${Math.round(pm/60000)} min${r.ps?' (läuft)':''}${s>6*3600&&pm<30*60000?' · ab 6 h sind 30 min Pause Pflicht':s>9*3600&&pm<45*60000?' · ab 9 h sind 45 min Pause Pflicht':''}`}
 function pauseMs(r){return (r.pm||0)+(r.ps?Date.now()-r.ps:0)}
 function arbzgPause(h,p){const n=p==null?h:h-p/60;return n>9.001?45:n>6.001?30:0}
+// Freier Tag laut Plan/Abwesenheit/Feiertag/kein Soll – außer es wird trotzdem gearbeitet
+function offDay(d){const c=zc();d=d||dstr(new Date());const R=run();if(R&&dstr(new Date(R.start))===d)return false;if(all('shift').some(e=>e.date===d))return false;
+  const a=absOn(d);if(a)return a.typ==='Frei'||a.typ==='Sonntag'?'frei':a.typ;const h=holName(d,c);if(h)return h;return c.setup&&!sollD(d,c)?'frei':false}
 function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date()),items=[];
   if(!m){el.innerHTML='<div class="td"><span class="dot">+</span><div><div class="t">Erstes Gerät anlegen</div><div class="s">Bagger, Radlader …</div></div><div class="act"><button class="btn sm" id="addM">Anlegen</button></div></div>';return}
-  const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7;
-  if(D.bst==null)items.push(['#',`Bst. bei Arbeitsbeginn · ${m.name}`,'Steht auf dem Display im Führerhaus',`<input id="tdBst" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'Bst.'}" aria-label="Bst."><button class="btn sm" data-todo="bst" data-m="${esc(m.id)}">OK</button>`]);
-  if(n<DAILY.length)items.push(['✓',`Abfahrtskontrolle ${n}/${DAILY.length}`,m.name,`<button class="btn sm" data-todo="allok" data-m="${esc(m.id)}">Alles OK</button><button class="btn ghost sm" data-tile="${esc(m.id)}">Einzeln</button>`]);
+  const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7,off=offDay(td);
+  if(off)items.push(['☀',off==='frei'?'Heute frei':'Heute: '+off,'Keine Abfahrtskontrolle, keine Wartung, kein Dienstbeginn',`<button class="btn ghost sm" data-dedit="${td}">Doch arbeiten</button>`,'off']);
+  if(!off&&D.bst==null)items.push(['#',`Bst. bei Arbeitsbeginn · ${m.name}`,'Steht auf dem Display im Führerhaus',`<input id="tdBst" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'Bst.'}" aria-label="Bst."><button class="btn sm" data-todo="bst" data-m="${esc(m.id)}">OK</button>`]);
+  if(!off&&n<DAILY.length)items.push(['✓',`Abfahrtskontrolle ${n}/${DAILY.length}`,m.name,`<button class="btn sm" data-todo="allok" data-m="${esc(m.id)}">Alles OK</button><button class="btn ghost sm" data-tile="${esc(m.id)}">Einzeln</button>`]);
   const wo=wkItems(m).filter(([k])=>!(()=>{for(let i=0;i<6;i++)if(day(addD(monday(td),i),m.id).wk[k])return 1})());
-  if(wd>=3&&wo.length)items.push(['W',`Wöchentliche Reinigung: ${wo.length} offen`,wo.map(x=>x[1]).join(', '),`<button class="btn ghost sm" data-tile="${esc(m.id)}">Öffnen</button>`]);
-  for(const t of (m.tasks||DEFAULT_TASKS))if(taskState(t,m.id).due)items.push(['!',t.name,'Erinnerung fällig',`<button class="btn sm" data-todo="done" data-t="${esc(t.id)}" data-m="${esc(m.id)}">Erledigt</button>`]);
+  if(!off&&wd>=3&&wo.length)items.push(['W',`Wöchentliche Reinigung: ${wo.length} offen`,wo.map(x=>x[1]).join(', '),`<button class="btn ghost sm" data-tile="${esc(m.id)}">Öffnen</button>`]);
+  if(!off)for(const t of (m.tasks||DEFAULT_TASKS))if(taskState(t,m.id).due)items.push(['!',t.name,'Erinnerung fällig',`<button class="btn sm" data-todo="done" data-t="${esc(t.id)}" data-m="${esc(m.id)}">Erledigt</button>`]);
   for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
   if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
   if($('#bkSave')&&!me){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
-  el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';setBadge(items.length)}
+  el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';setBadge(items.filter(x=>x[4]!=='off').length)}
 function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return machForm();const td=dstr(new Date()),D=day(td,m.id);
   openSheet(`<h2>Bst.-Stand · ${esc(m.name)}</h2><form class="f"><input class="bigin" name="b" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'0'}" aria-label="Betriebsstunden" required>
   <p class="note">${D.bst==null?'Wird als „Bst. bei Arbeitsbeginn“ in den Tagesbericht von heute übernommen.':'Wird als aktueller Stand gespeichert.'} Zuletzt: ${f1(bstOf(m.id))}</p>${btns('Speichern')}</form>`,
