@@ -1,13 +1,14 @@
 // Schichtwerk: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION='v41';
+const VERSION='v42';
 const CACHE = 'bagger-logbuch-' + VERSION;
+const OCR = 'schichtwerk-ocr-1'; // Texterkennung (9 MB) bleibt über Updates hinweg im Cache
 const CORE = ['./', './index.html', './jspdf.umd.min.js', './supabase.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== OCR).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -22,6 +23,11 @@ self.addEventListener('fetch', e => {
   // Verbindungsdaten immer frisch holen
   if (url.origin === location.origin && url.pathname.endsWith('/config.js')) {
     e.respondWith(fetch(req).then(r => { const c = r.clone(); caches.open(CACHE).then(x => x.put(req, c)); return r; }).catch(() => caches.match(req)));
+    return;
+  }
+  // Texterkennung: einmal laden, dann dauerhaft aus dem Cache
+  if (url.origin === location.origin && url.pathname.includes('/ocr/')) {
+    e.respondWith(caches.open(OCR).then(async c => (await c.match(req)) || fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; })));
     return;
   }
   // Eigene Dateien und Schriften: Cache zuerst, im Hintergrund auffrischen

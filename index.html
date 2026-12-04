@@ -750,32 +750,98 @@ function loadImg(file,max=1800){return new Promise((res,rej)=>{const u=URL.creat
   im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
 // Zwei Tipps: Mitte deines Montag-Felds und deines Sonntag-Felds. Dazwischen liegen 5 Tage in gleichen Schritten;
 // geht auch bei schiefen oder unscharfen Fotos, weil nur Farbflächen gelesen werden, keine Linien.
-function rosterCells(cv,a,b){const w=cv.width,h=cv.height,ctx=cv.getContext('2d'),D=ctx.getImageData(0,0,w,h).data;
+function rosterCells(cv,a,b,xs){const w=cv.width,h=cv.height,ctx=cv.getContext('2d'),D=ctx.getImageData(0,0,w,h).data;
   const cl=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return rgbCls(D[i],D[i+1],D[i+2])};
   const lu=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return .299*D[i]+.587*D[i+1]+.114*D[i+2]};
-  const dx=(b.x-a.x)/6,dy=(b.y-a.y)/6,step=Math.hypot(dx,dy);if(step<8)return{err:'Die zwei Tipps liegen zu dicht beieinander. Tipp auf Montag und dann auf Sonntag.'};
+  const dx=(b.x-a.x)/6,dy=(b.y-a.y)/6,step=Math.hypot(dx,dy),XS=xs||[0,1,2,3,4,5,6].map(i=>a.x+dx*i),cw=i=>xs?Math.min(...[xs[i]-xs[i-1],xs[i+1]-xs[i]].filter(v=>v>0)):step;if(step<8)return{err:'Die zwei Tipps liegen zu dicht beieinander. Tipp auf Montag und dann auf Sonntag.'};
   if(Math.abs(dy)>Math.abs(dx)*.3)return{err:'Montag und Sonntag liegen nicht in einer Zeile. Tipp bitte beide in deiner Zeile an.'};
   // Zeilenhöhe: vom Montag-Feld nach oben/unten, bis die Farbe wechselt
   const c0=cl(a.x,a.y);let up=0,dn=0;const cap=step*.6;
   if(c0!=='keine'&&c0!=='grau'&&c0!=='dunkel'){const ref=lu(a.x,a.y),same=y=>[-.3,-.15,0,.15,.3].filter(o=>cl(a.x+o*step,y)===c0&&lu(a.x+o*step,y)>ref-22).length>=3;
     while(up<cap&&same(a.y-up-1))up++;while(dn<cap&&same(a.y+dn+1))dn++}
   let rh=up+dn+1;if(rh<step*.1||rh>=cap*2-2)rh=step*.25;
-  const cells=[];for(let i=0;i<7;i++){const cx=a.x+dx*i,cy=a.y+dy*i,cnt={},rx=step*.28,ry=rh*.28;
+  const cells=[];for(let i=0;i<7;i++){const cx=XS[i],cy=a.y+dy*i,cnt={},rx=Math.min(step,cw(i))*.28,ry=rh*.28;
     for(let y=cy-ry;y<=cy+ry;y+=Math.max(1,ry/6))for(let x=cx-rx;x<=cx+rx;x+=Math.max(1,rx/10)){const c=cl(x,y);if(c!=='dunkel')cnt[c]=(cnt[c]||0)+1}
     let col=Object.entries(cnt).sort((p,q)=>q[1]-p[1]);col=col.length?(col[0][0]==='grau'&&col[1]&&col[1][1]>col[0][1]*.5?col[1][0]:col[0][0]):'keine';
     const t=document.createElement('canvas'),th=40;t.width=Math.max(8,Math.round(step/rh*th));t.height=th;
-    t.getContext('2d').drawImage(cv,cx-step/2,cy-rh/2,step,rh,0,0,t.width,th);cells.push({cx,cy,w:step,h:rh,color:col==='grau'?'keine':col,thumb:t.toDataURL('image/png')})}
+    t.getContext('2d').drawImage(cv,cx-cw(i)/2,cy-rh/2,cw(i),rh,0,0,t.width,th);cells.push({cx,cy,w:cw(i),h:rh,color:col==='grau'?'keine':col,thumb:t.toDataURL('image/png')})}
   return{cells}}
+// ----- Dienstplan automatisch: Texterkennung (Tesseract, läuft auf dem Handy) findet Kopfzeile mit Datum und deine Zeile über den Namen -----
+let ocrW=null;
+async function ocrWorker(prog){if(ocrW)return ocrW;
+  if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=res;s.onerror=()=>rej(new Error('Texterkennung konnte nicht geladen werden – Internet an?'));document.head.appendChild(s)});
+  const base=new URL('ocr/',location.href).href;
+  ocrW=await Tesseract.createWorker('deu',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,logger:m=>{if(prog&&m&&m.status)prog(m)}});return ocrW}
+const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z]/g,'');
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return m||n;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const MONS={jan:0,feb:1,mar:2,mrz:2,apr:3,mai:4,may:4,jun:5,jul:6,aug:7,sep:8,okt:9,oct:9,nov:10,dez:11,dec:11};
+function ocrWords(data){const W=[];for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[])for(const w of l.words||[]){const t=(w.text||'').trim();if(t)W.push({t,x0:w.bbox.x0,y0:w.bbox.y0,x1:w.bbox.x1,y1:w.bbox.y1,cy:(w.bbox.y0+w.bbox.y1)/2,h:w.bbox.y1-w.bbox.y0,c:w.confidence})}return W}
+// Kopfzeile: 7 Tage mit Datum (7. Dez. / 07.12. / 07.12.2026) -> Montag + Spaltenmitten
+function rosterHead(W){const D=[];
+  for(let i=0;i<W.length;i++){const w=W[i];let m,day,mon,x1=w.x1;
+    if((m=w.t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})?$/))){day=+m[1];mon=+m[2]-1}
+    else if((m=w.t.match(/^(\d{1,2})\.?([A-Za-zä]{3,})\.?$/))){day=+m[1];mon=MONS[nrm(m[2]).slice(0,3)]}
+    else if((m=w.t.match(/^(\d{1,2})\.$/))&&W[i+1]&&/^[A-Za-zä]{3,}\.?$/.test(W[i+1].t)&&Math.abs(W[i+1].y0-w.y0)<Math.max(6,w.h)&&W[i+1].x0-w.x1<Math.max(12,w.h*2)){day=+m[1];mon=MONS[nrm(W[i+1].t).slice(0,3)];x1=W[i+1].x1}
+    if(day>=1&&day<=31&&mon>=0&&mon<=11)D.push({day,mon,cx:(w.x0+x1)/2,cy:w.cy,h:Math.min(w.h,40)})}
+  const rows=[];for(const d of D){const r=rows.find(r=>Math.abs(r[0].cy-d.cy)<Math.max(8,d.h));if(r)r.push(d);else rows.push([d])}
+  const now=new Date();
+  for(const r of rows.sort((a,b)=>a[0].cy-b[0].cy)){if(r.length<4)continue;r.sort((a,b)=>a.cx-b.cx);
+    const best=[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1].map(y=>new Date(y,r[0].mon,r[0].day)).sort((a,b)=>Math.abs(a-now)-Math.abs(b-now))[0];
+    const dt=r.map(d=>{let y=best.getFullYear();if(d.mon<r[0].mon)y++;return dstr(new Date(y,d.mon,d.day))});
+    let ok=true;for(let i=1;i<dt.length;i++)if(dt[i]<=dt[i-1]||(pdate(dt[i])-pdate(dt[i-1]))/864e5>2)ok=false;if(!ok)continue;
+    const mo=monday(dt[0]);const pts=dt.map((d,i)=>({o:Math.round((pdate(d)-pdate(mo))/864e5),x:r[i].cx})).filter(p=>p.o>=0&&p.o<7);if(pts.length<4)continue;
+    // fehlende Spalten über die Abstände ergänzen
+    const xs=[...Array(7)].map((_,o)=>{const e=pts.find(p=>p.o===o);if(e)return e.x;const l=[...pts].filter(p=>p.o<o).pop(),g=pts.find(p=>p.o>o),
+      sp=(pts[pts.length-1].x-pts[0].x)/Math.max(1,pts[pts.length-1].o-pts[0].o);return l&&g?l.x+(g.x-l.x)*(o-l.o)/(g.o-l.o):l?l.x+sp*(o-l.o):g.x-sp*(g.o-o)});
+    return{mo,xs,y:r[0].cy}}
+  return null}
+// Namen links der Montags-Spalte, zeilenweise
+function rosterNames(W,H){const sp=(H.xs[6]-H.xs[0])/6,lim=H.xs[0]-sp*.45,L=[];
+  for(const w of W){if(w.x1>lim||w.cy<=H.y+4)continue;const l=L.find(l=>Math.abs(l.cy-w.cy)<Math.max(6,Math.min(w.h,20)*.7));if(l){l.w.push(w)}else L.push({cy:w.cy,w:[w]})}
+  return L.map(l=>{l.w.sort((a,b)=>a.x0-b.x0);const t=l.w.map(w=>w.t).join(' ').replace(/[|\[\]]/g,'').trim(),toks=l.w.map(w=>nrm(w.t)).filter(x=>x.length>=3);
+    return{cy:l.cy,t,toks,ini:l.w.map(w=>nrm(w.t)).filter(x=>x.length===1)}}).filter(l=>l.toks.length&&/[A-Za-zÄÖÜäöü]{3}/.test(l.t)&&!/^(kw|ger.tef|aushilf|schadstoff|name|mitarbeiter)/i.test(nrm(l.t)))}
+function rosterFind(names,me){const T=String(me||'').split(/[\s,]+/).map(nrm).filter(Boolean),sur=T.filter(x=>x.length>=3).sort((a,b)=>b.length-a.length)[0],ini=T.find(x=>x.length===1);if(!sur)return null;
+  const tol=Math.max(1,Math.round(sur.length/5)),hit=names.filter(n=>n.toks.some(t=>lev(t,sur)<=tol));if(hit.length===1)return hit[0];
+  if(hit.length>1&&ini){const h2=hit.filter(n=>n.ini.includes(ini)||n.toks.some(t=>t[0]===ini&&t.length<3));if(h2.length===1)return h2[0]}return null}
+// Kürzel im Feld lesen (z. B. B, RL, LKW, FA) – nur wenn sicher erkannt
+async function cellCode(w,cv,k){const t=document.createElement('canvas'),s=Math.max(1,60/k.h);t.width=Math.round(k.w*.9*s);t.height=Math.round(k.h*s);const x=t.getContext('2d');
+  x.drawImage(cv,k.cx-k.w*.45,k.cy-k.h/2,k.w*.9,k.h,0,0,t.width,t.height);const im=x.getImageData(0,0,t.width,t.height),d=im.data;let sum=0;for(let i=0;i<d.length;i+=4)sum+=.299*d[i]+.587*d[i+1]+.114*d[i+2];const th=sum/(d.length/4)-45;
+  const W2=t.width,H2=t.height,bk=new Uint8Array(W2*H2);for(let i=0;i<bk.length;i++){const j=i*4;bk[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2]<th?1:0}
+  // Gitterlinien entfernen: Zeilen/Spalten, die fast durchgehend dunkel sind
+  for(let y=0;y<H2;y++){let n=0;for(let x2=0;x2<W2;x2++)n+=bk[y*W2+x2];if(n>W2*.6)for(let x2=0;x2<W2;x2++)bk[y*W2+x2]=0}
+  for(let x2=0;x2<W2;x2++){let n=0;for(let y=0;y<H2;y++)n+=bk[y*W2+x2];if(n>H2*.6)for(let y=0;y<H2;y++)bk[y*W2+x2]=0}
+  for(let i=0;i<bk.length;i++){const j=i*4;d[j]=d[j+1]=d[j+2]=bk[i]?0:255}x.putImageData(im,0,0);
+  const{data}=await w.recognize(t);const s2=(data.text||'').replace(/\s+/g,'').toUpperCase();return data.confidence>=70&&/^[A-Z]{1,4}(\/[A-Z]{1,4})?\??$/.test(s2)?s2:''}
+async function rosterAuto(cv,wkSel,msg){const R=rcfg();msg('Texterkennung wird geladen …');
+  const w=await ocrWorker(m=>{if(m.status==='recognizing text')msg(`Plan wird gelesen … ${Math.round((m.progress||0)*100)} %`);else if(/load/i.test(m.status))msg('Texterkennung wird geladen (nur beim ersten Mal, ca. 9 MB) …')});
+  await w.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+  const{data}=await w.recognize(cv,{},{blocks:true}),W=ocrWords(data),H=rosterHead(W);
+  if(!H)return{err:'Kopfzeile mit Datum nicht gefunden.'};
+  const names=rosterNames(W,H);let row=rosterFind(names,R.name);
+  if(!row){row=await new Promise(res=>{openSheet(`<h2>Welche Zeile bist du?</h2><form class="f"><p class="note">${R.name?`„${esc(R.name)}“ habe ich nicht sicher gefunden. `:''}Einmal antippen – ab dann findet die App dich automatisch.</p>
+      <div class="card list" style="margin:0">${names.map((n,i)=>`<button type="button" class="it" data-nm="${i}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer"><div>${esc(n.t)}</div><div class="v">›</div></button>`).join('')||'<div class="empty">Keine Namen erkannt.</div>'}</div>
+      <div class="row"><button type="button" class="btn ghost" id="nmTap">Zeile selbst antippen</button></div></form>`,()=>{});
+    sheet.querySelectorAll('[data-nm]').forEach(b=>b.addEventListener('click',()=>{const n=names[+b.dataset.nm];put({...rcfg(),name:n.t,ts:Date.now()},true);res(n)}));$('#nmTap').onclick=()=>res(null)});
+    if(!row)return{err:'',pick:true,wk:H.mo}}
+  const res=rosterCells(cv,{x:H.xs[0],y:row.cy},{x:H.xs[6],y:row.cy},H.xs);if(res.err)return{err:res.err,wk:H.mo};
+  msg('Kürzel werden gelesen …');await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ/?'});
+  for(const k of res.cells){try{k.code=k.color==='keine'||k.color==='grün'||k.color==='rot'||k.color==='orange'?'':await cellCode(w,cv,k)}catch(e){k.code=''}}
+  await w.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+  const D=rosterData(res,H.mo);D.person=row.t;D.notes=wkSel&&wkSel!==H.mo?`Woche aus dem Plan erkannt: KW ${kw(H.mo)} (nicht die ausgewählte).`:'';return{data:D}}
 function rosterForm(){const R=rcfg(),td=dstr(new Date()),wd=pdate(td).getDay(),mo=monday(td),def=(wd===0||wd>=5)?addD(mo,7):mo;
   const wk=[-7,0,7,14,21].map(o=>addD(mo,o));
   openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
-  <p class="note">Fotografiere den Plan oder nimm einen Screenshot. Ausgewertet wird direkt auf deinem Handy – kostenlos, das Foto verlässt das Gerät nicht.</p>
+  <p class="note">Lade den Plan hoch, z. B. das Bild aus der WhatsApp-Gruppe. Die App liest Datum und deinen Namen selbst – direkt auf deinem Handy, kostenlos, das Bild verlässt das Gerät nicht.</p>
   <label>Welche Woche zeigt der Plan?<select name="wk">${wk.map(d=>`<option value="${d}"${d===def?' selected':''}>KW ${kw(d)} · ${pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}–${pdate(addD(d,6)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}${d===mo?' (diese Woche)':d===addD(mo,7)?' (nächste Woche)':''}</option>`).join('')}</select></label>
-  <label>Foto<input type="file" name="foto" accept="image/*" required></label>
+  <label>Dein Name auf dem Plan<input name="nm" value="${esc(R.name||'')}" placeholder="z. B. Kreuzkamp B." autocomplete="off"></label>
+  <label>Foto oder Screenshot<input type="file" name="foto" accept="image/*" required></label>
   <div class="note" id="rMsg" role="status"></div>
   ${btns('Weiter')}
-  ${cloudOn&&me?'<div class="lnks" style="margin-top:6px"><button type="button" class="x" id="rKI">Stattdessen mit KI auswerten (braucht API-Schlüssel)</button></div>':''}</form>`,(d,f)=>{const file=f.foto.files[0];if(!file)return false;
-    loadImg(file).then(cv=>rosterPick(cv,d.wk)).catch(e=>{$('#rMsg').textContent=e.message});return false});
+  ${cloudOn&&me?'<div class="lnks" style="margin-top:6px"><button type="button" class="x" id="rKI">Stattdessen mit KI auswerten (braucht API-Schlüssel)</button></div>':''}</form>`,(d,f)=>{const file=f.foto.files[0];if(!file)return false;const nm=(d.nm||'').trim();if(nm!==(rcfg().name||''))put({...rcfg(),name:nm,ts:Date.now()},true);
+    const msg=t=>{const el=$('#rMsg');if(el)el.textContent=t},bt=f.querySelector('button[type=submit],button:not([type])');if(bt)bt.disabled=true;
+    loadImg(file,2200).then(async cv=>{let a;try{a=await rosterAuto(cv,d.wk,msg)}catch(e){a={err:e.message||'Texterkennung fehlgeschlagen.'}}
+      if(a.data)return rosterReview(a.data,rcfg());rosterPick(cv,a.wk||d.wk);if(a.err)setTimeout(()=>{const m=$('#rMsg');if(m)m.textContent='Automatisch ging es nicht ('+a.err+') – bitte kurz selbst antippen.'},50)})
+      .catch(e=>{msg(e.message);if(bt)bt.disabled=false});return false});
   const k=$('#rKI');if(k)k.onclick=rosterFormKI}
 function rosterPick(cv,wk){let z=0,pts=[],res=null;const Z=[1,1.8,2.6,3.6];
   openSheet(`<h2>Deine Zeile antippen</h2><form class="f"><p class="note" id="rStep"><b>1.</b> Vergrößere mit ＋ und tippe in <b>deiner</b> Zeile auf das Feld für <b>Montag</b>.</p>
@@ -798,7 +864,7 @@ function rosterPick(cv,wk){let z=0,pts=[],res=null;const Z=[1,1.8,2.6,3.6];
     step.innerHTML='Passt das? Die roten Kästen sollten auf deinen 7 Tagen liegen.';m.textContent=res.cells.map((k,i)=>['Mo','Di','Mi','Do','Fr','Sa','So'][i]+': '+k.color).join(' · ');ok.disabled=false});
   draw();setTimeout(()=>{z=1;fit()},30)}
 function rosterData(res,wk){return{person:'',period:'KW '+kw(wk),notes:'',
-  days:res.cells.map((k,i)=>({date:addD(wk,i),code:'',color:k.color,free:k.color==='grün',note:'',thumb:k.thumb,local:1}))}}
+  days:res.cells.map((k,i)=>({date:addD(wk,i),code:k.code||'',color:k.color,free:k.color==='grün',note:'',thumb:k.thumb,local:1}))}}
 function shrinkImg(file,max=2000){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.85).split(',')[1])};
   im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
@@ -837,7 +903,7 @@ function rosterSuggest(x,R,td){const code=String(x.code||'').trim(),hit=R.codes.
 function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=(data.days||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
   const rows=days.map((x,i)=>{const s=rosterSuggest(x,R,td),past=x.date<td,t=past?'–':s.t,a=absOn(x.date);
-    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">${x.thumb?`<img src="${x.thumb}" alt="" style="height:30px;max-width:110px;border-radius:6px;vertical-align:middle;margin:4px 6px 2px 0">${esc(x.color==='keine'?'leer':x.color)}`:`Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}`}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
+    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">${x.thumb?`<img src="${x.thumb}" alt="" style="height:30px;max-width:110px;border-radius:6px;vertical-align:middle;margin:4px 6px 2px 0">${esc(x.color==='keine'?'leer':x.color)}${x.code?' · '+esc(x.code):''}`:`Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}`}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
     <div class="v" style="display:grid;gap:6px;min-width:150px"><select class="rrT" aria-label="Übernehmen als">${RTYP.map(o=>`<option${o===t?' selected':''} value="${o}">${o==='–'?'nicht ändern':o}</option>`).join('')}</select>
     <select class="rrM" aria-label="Gerät"${t==='Arbeit'?'':' hidden'}><option value="">– Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${(s.m||'')===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div></div>`}).join('');
   openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${[data.person||R.name,data.period,days.length+' Tage erkannt'].filter(Boolean).map(esc).join(' · ')}. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
