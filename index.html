@@ -238,6 +238,14 @@ h2 .h2s{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:6px;letter-s
 .quick{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
 .qa{display:grid;justify-items:center;gap:6px;padding:12px 2px 10px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:600 12px Inter,sans-serif;cursor:pointer;line-height:1.2;text-align:center}
 .qa span{width:42px;height:42px;border-radius:13px;display:grid;place-items:center;background:rgba(245,184,0,.14);font-size:20px}
+
+.greet{margin:14px 0 4px;padding:16px;border-radius:20px;background:linear-gradient(135deg,rgba(245,184,0,.18),rgba(245,184,0,.04) 60%),var(--card);border:1px solid rgba(245,184,0,.28)}
+.greet h3{margin:0;font:800 24px "Inter Tight",Inter,sans-serif;letter-spacing:-.02em}.greet p{margin:4px 0 0;color:var(--mut)}
+.greet .gq{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}.greet .gq b{display:block;margin-bottom:8px}
+.greet .gb{display:flex;gap:8px;flex-wrap:wrap}.greet .gb .btn{flex:1 1 90px;min-height:44px;font-size:16px}
+.greet .gname{display:flex;gap:8px;margin-top:10px}.greet .gname input{flex:1}
+.gchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.gchip{border:1px solid var(--line);background:rgba(127,127,127,.08);color:var(--ink);border-radius:99px;padding:6px 12px;font:600 13px Inter,sans-serif;cursor:pointer}
+.td{cursor:pointer}.meter>div{cursor:pointer}#sync{cursor:pointer}
 </style>
 </head>
 <body>
@@ -253,6 +261,7 @@ h2 .h2s{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:6px;letter-s
 
 <main class="wrap">
 <section id="v-start">
+  <div id="greet"></div>
   <h2>Heute</h2>
   <div class="card hcard" id="shiftCard"></div>
   <div class="kpis" id="kpis"></div>
@@ -584,6 +593,7 @@ function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kM
   sheet.querySelectorAll('[data-dabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+b.dataset.dabs);toast('Abwesenheit entfernt');kontoView()}))}
 function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – deine Arbeitszeit':'Arbeitszeit'}</h2><form class="f">
   ${first?'<p class="note">Einmal ausfüllen – danach läuft die Zeiterfassung automatisch. Alles lässt sich später unter „Meine Zeit › Einstellungen“ ändern.</p>':''}
+  <label>Dein Vorname (für die Begrüßung)<input name="name" value="${esc(c.name||'')}" autocomplete="given-name"></label>
   <h3>Vertrag</h3><div class="g2"><label>Wochenstunden laut Vertrag<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
   <label>Arbeitswoche<select name="wm"><option value="5"${!c.mod6?' selected':''}>Montag bis Freitag</option><option value="6"${c.mod6?' selected':''}>Montag bis Samstag, ein freier Tag pro Woche</option></select></label>
   <h3>Stempelzeiten</h3><div class="g2">${timeIn('sb','Arbeitsbeginn (Kommen)',c.sb,1)}${timeIn('se','Arbeitsende (Gehen)',c.se,1)}</div>
@@ -597,7 +607,7 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
   ${btns(first?'Fertig – loslegen':'Speichern')}</form>`,
   d=>{const mod6=d.wm==='6',days=mod6?[1,2,3,4,5,6]:[1,2,3,4,5],auto=!!d.auto;
     if(tmin(d.se)<=tmin(d.sb)){toast('Arbeitsende muss nach Arbeitsbeginn liegen');return false}
-    put({id:'zeit',kind:'zcfg',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
+    put({id:'zeit',kind:'zcfg',name:(d.name||'').trim(),wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
     if(auto){const td0=dstr(new Date()),st0=d.start&&d.start<td0?d.start:td0,A0=S.get('auto');if(!A0||!c.auto||!c.setup)put({id:'auto',kind:'autost',v:2,until:addD(st0<addD(td0,-31)?addD(td0,-31):st0,-1),runDay:A0&&A0.runDay||'',ts:Date.now()},true)}
     if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
     render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
@@ -631,23 +641,46 @@ function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const 
   let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
   if(A.v!==2){const st=c.start&&c.start<td?c.start:td;A={...A,v:2,until:[addD(st,-1),addD(td,-32)].sort()[1]<A.until?[addD(st,-1),addD(td,-32)].sort()[1]:A.until}}
   const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=()=>{const m=curM();return m?m.id:null};
-  const mk=(d,st)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(),date:d,start:st||c.sb,end:c.se,pause:c.sp,auto:true,note:'automatisch'},true)};
+  const mk=(d,st,pz,x)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(),date:d,start:st||c.sb,end:c.se,pause:pz??c.sp,auto:true,note:'automatisch',...(x||{})},true)};
+  const rp=r=>r.ap?Math.round(pauseMs(r)/60000):c.sp,rx=r=>({pc:r.pc||0,m:r.m||mid()});
   // verpasste Tage (App war zu) nachtragen, höchstens 14 Tage zurück
   let d0=A.until&&A.until>=addD(td,-32)?addD(A.until,1):addD(td,-31);
-  for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)));del('run')}else if(A.runDay!==d)mk(d)}
+  for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)),rp(r),rx(r));del('run')}else if(A.runDay!==d)mk(d)}
   if(A.until<addD(td,-1))A.until=addD(td,-1);
   // heute
   const r=run(),sbm=tmin(c.sb),sem=tmin(c.se),psm=c.ps?tmin(c.ps):null;
   if(r&&r.auto){const rd=dstr(new Date(r.start));
-    if(rd===td&&nm>=sem){mk(td,tstr(new Date(r.start)));del('run');A.until=td}
+    if(rd===td&&nm>=sem){mk(td,tstr(new Date(r.start)),rp(r),rx(r));del('run');A.until=td}
     else if(rd===td&&psm!=null&&c.sp){const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);
-      if(!r.ap&&!r.ps&&nm>=psm&&nm<psm+c.sp)put({...r,ps:pst.getTime(),ap:1},true);
-      else if(r.ps&&r.ap===1&&nm>=psm+c.sp)put({...r,ps:null,pm:(r.pm||0)+c.sp*60000,ap:2},true);
-      else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2},true)}}
+      if(!r.ap&&!r.ps&&nm>=psm&&nm<psm+c.sp)put({...r,ps:pst.getTime(),ap:1,apAuto:1},true);
+      else if(r.ps&&r.ap===1&&nm>=psm+c.sp)put({...r,ps:null,pm:(r.pm||0)+c.sp*60000,ap:2,apAuto:1},true);
+      else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2,apAuto:1},true)}}
   else if(!r&&A.until<td&&A.runDay!==td&&!free(td)&&!hasShift(td)){
     if(nm>=sem){mk(td);A.until=td}
-    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm,ps,ap,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
+    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm,ps,ap,apAuto:ap?1:0,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
   if(JSON.stringify(A)!==A0)put({...A,ts:Date.now()},true);render()}
+function renderGreet(){const el=$('#greet');if(!el)return;const c=zc(),now=new Date(),h=now.getHours(),td=dstr(now),nm=h*60+now.getMinutes(),r=run(),nmn=c.name||(typeof me!=='undefined'&&me&&me.email?'':'');
+  const hi=h<5?'Hallo':h<11?'Guten Morgen':h<14?'Hallo':h<18?'Guten Tag':'Guten Abend',aT=absOn(td),hT=holName(td,c),tdS=all('shift').filter(e=>e.date===td),tot=tdS.reduce((x,y)=>x+shiftHours(y),0);
+  let sub='';
+  if(r&&dstr(new Date(r.start))===td){if(r.ps){const pe=c.ps&&r.apAuto?tmin(c.ps)+c.sp-nm:0;sub=`Genieß deine Pause${pe>0?` – noch ${pe} min`:''}. ☕`}
+    else{const left=tmin(c.se)-nm;sub=`Wie läuft deine Schicht? Du bist seit ${tstr(new Date(r.start))} Uhr dabei${left>0?` – noch ${hm(left/60)} h bis Feierabend um ${esc(c.se)}`:'. Feierabend war um '+esc(c.se)+' – denk an die Endkontrolle'}.`}}
+  else if(tdS.length)sub=`Feierabend! Heute ${hm(tot)} h erfasst.${pdate(td).getDay()===(c.mod6?6:5)?' Schönes Wochenende!':' Bis morgen.'}`;
+  else if(aT)sub=aT.typ==='Frei'?'Heute ist dein freier Tag – genieß ihn!':aT.typ==='Krank'?'Gute Besserung!':aT.typ==='Urlaub'?'Schönen Urlaub!':`Heute: ${esc(aT.typ)}.`;
+  else if(hT)sub=`Heute ist ${esc(hT)} – genieß den freien Tag!`;
+  else if(!sollD(td,c))sub='Heute ist kein Arbeitstag. Schönes Wochenende!';
+  else if(c.setup&&nm<tmin(c.sb))sub=`Heute geht's um ${esc(c.sb)} Uhr los.${c.auto?' Die Schicht startet automatisch.':''}`;
+  else sub='Schicht noch nicht gestartet – ein Tipp unten genügt.';
+  // Rückfrage Pause
+  let q='';const tgt=r&&r.auto&&r.apAuto&&!r.pc&&dstr(new Date(r.start))===td&&!r.ps?r:(()=>{const e=S.get('sa-'+td);return e&&e.auto&&!e.pc&&e.pause>0?e:null})();
+  if(tgt&&c.ps&&nm>=tmin(c.ps)+c.sp)q=`<div class="gq"><b>Hast du heute deine Pause gemacht?</b><div class="note" style="margin:-4px 0 8px">Eingetragen sind ${tgt.kind==='run'?Math.round(pauseMs(tgt)/60000):tgt.pause} min ab ${esc(c.ps)}.</div><div class="gb"><button class="btn y" data-pq="ja">Ja</button><button class="btn ghost" data-pq="nein">Nein</button><button class="btn ghost" data-pq="anders">Andere Zeit</button></div></div>`;
+  const nOpen=$('#todo')?$('#todo').querySelectorAll('.td').length:0;
+  el.innerHTML=`<div class="greet"><h3>${hi}${nmn?', '+esc(nmn):''}! 👋</h3><p>${sub}</p>
+  ${!c.name?`<div class="gname"><input id="gName" placeholder="Wie heißt du?" autocomplete="given-name" aria-label="Vorname"><button class="btn sm" data-gname="1">OK</button></div>`:''}
+  ${q}<div class="gchips">${nOpen?`<button class="gchip" data-gto="todo">${nOpen} ${nOpen===1?'Punkt':'Punkte'} offen</button>`:''}<button class="gchip" data-z="konto">Gleitzeit ${fh(saldo(c,istMap()))}</button><button class="gchip" data-dedit="${td}">Heute bearbeiten</button></div></div>`}
+function pauseAnswer(a){const c=zc(),td=dstr(new Date()),r=run(),e=S.get('sa-'+td),isRun=r&&r.auto&&dstr(new Date(r.start))===td;
+  if(a==='ja'){if(isRun)put({...r,pc:1});else if(e)put({...e,pc:1});toast('Danke – Pause ist eingetragen')}
+  else if(a==='nein'){if(isRun)put({...r,pm:0,ps:null,ap:2,pc:1});else if(e)put({...e,pause:0,pc:1,auto:false});const lv=isRun?liveH():e?shiftHours({...e,pause:0}):0;toast(lv>6?'Pause entfernt. Achtung: ab 6 h Arbeit sind 30 min Pause Pflicht.':'Pause entfernt')}
+  else{if(isRun)$('#editPause').click();else if(e)shiftForm({...e,pc:1})}}
 function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date());
   const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
   const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
@@ -676,7 +709,7 @@ function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date()
   $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),here=r&&r.m===m.id;
     return `<button class="tile${here?' on':''}" data-tile="${esc(m.id)}"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span><span class="s">Bst. ${b==null?'–':f1(b)}</span>
     <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
-  tick()}
+  renderGreet();tick()}
 function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl').textContent='Schicht';return}
   const pm=pauseMs(r),s=Math.max(0,Math.floor((Date.now()-r.start-pm)/1000)),c=`${Math.floor(s/3600)}:${pad(Math.floor(s/60)%60)} h`;$('#runLbl').textContent=(r.ps?'Pause · ':'Schicht seit '+tstr(new Date(r.start)))+(r.m?' · '+mName(r.m):'');
   $('#runClock').textContent=c.slice(0,-2);const dc=$('#dashClock');if(dc)dc.textContent=(r.ps?'Pause ':'')+c;
@@ -701,7 +734,11 @@ function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return
   d=>{const b=num(d.b);if(b==null){toast('Bitte Zahl eingeben');return false}const last=bstOf(m.id);if(last!=null&&b<last&&!confirmLow(b,last))return false;
     if(D.bst==null)saveDay({...D,bst:b,drv:D.drv??drv});else put({id:nid(),kind:'bst',m:m.id,date:td,time:tstr(new Date()),bst:b});toast('Bst. '+f1(b)+' gespeichert')})}
 let lowOk=0;function confirmLow(b,last){if(lowOk===b){lowOk=0;return true}lowOk=b;toast(`${f1(b)} ist kleiner als ${f1(last)} – nochmal speichern zum Bestätigen`);return false}
-const tickTimer=setInterval(tick,15000);
+const tickTimer=setInterval(()=>{tick();if(!document.hidden)renderGreet()},15000);
+$('#todo').addEventListener('click',e=>{if(e.target.closest('.act,button,input,a'))return;const row=e.target.closest('.td');if(!row)return;const inp=row.querySelector('.act input');if(inp){inp.focus();return}const b=row.querySelector('.act button.ghost')||row.querySelector('.act button');if(b)b.click()});
+{const ms=document.querySelectorAll('.meter>div');if(ms[1]){ms[1].setAttribute('role','button');ms[1].tabIndex=0;ms[1].addEventListener('click',()=>{if(run())startForm();else{document.querySelector('.tab[data-v=start]').click();setTimeout(()=>$('#shiftCard').scrollIntoView({behavior:'smooth',block:'center'}),50)}})}}
+$('#sync').addEventListener('click',()=>nav(typeof cloudOn!=='undefined'&&cloudOn?'sec:acct':'sec:bkInfo'));
+$('#today').addEventListener('click',()=>dayEdit(dstr(new Date())));
 
 // Tagesbericht-Eingaben
 $('#dayView').addEventListener('change',e=>{const el=e.target,D={...day(sel)};
@@ -742,7 +779,7 @@ function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=
   <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
   <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
   <label>Notiz<input name="note" placeholder="optional" value="${esc(p.note&&p.note!=='automatisch'?p.note:'')}"></label>${btns('Schicht speichern')}</form>`,
-  d=>{const e={id:p.id||nid(),kind:'shift',m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
+  d=>{const e={id:p.id||nid(),kind:'shift',pc:1,m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
     {const need=arbzgPause(shiftHours(e));if(e.pause<need)toast('Hinweis: Laut Arbeitszeitgesetz mind. '+need+' min Pause')}
     put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id&&!p.add)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
@@ -873,10 +910,13 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.del){const old=S.get(t.dataset.del);del(t.dataset.del);toast('Gelöscht',old?()=>put(old):null)}
   else if(t.dataset.z)({abs:absForm,konto:kontoView,set:()=>zeitSet(),frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
   else if(t.dataset.dedit)dayEdit(t.dataset.dedit);
+  else if(t.dataset.pq)pauseAnswer(t.dataset.pq);
+  else if(t.dataset.gto){const el=$('#'+t.dataset.gto);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(t.dataset.gname){const v=($('#gName').value||'').trim();if(!v){$('#gName').focus();return}put({...(S.get('zeit')||{id:'zeit',kind:'zcfg'}),name:v,ts:Date.now()});toast('Hallo '+v+'!')}
   else if(t.dataset.nav)nav(t.dataset.nav);
   else if(t.id==='menuBtn')nav('menu');
   else if(t.id==='stopChip')$('#stop').click();
-  else if(t.id==='editPause'){const R=run();openSheet(`<h2>Pause heute</h2><form class="f"><label>Pause in Minuten<input name="pm" inputmode="numeric" value="${Math.round(pauseMs(R)/60000)}"></label><p class="note">Die automatische Pause wird dann nicht mehr zusätzlich abgezogen.</p>${btns('Speichern')}</form>`,d=>{const R2=run();if(R2)put({...R2,pm:(parseInt(d.pm)||0)*60000,ps:null,ap:2});toast('Pause gespeichert')})}
+  else if(t.id==='editPause'){const R=run();openSheet(`<h2>Pause heute</h2><form class="f"><label>Pause in Minuten<input name="pm" inputmode="numeric" value="${Math.round(pauseMs(R)/60000)}"></label><p class="note">Die automatische Pause wird dann nicht mehr zusätzlich abgezogen.</p>${btns('Speichern')}</form>`,d=>{const R2=run();if(R2)put({...R2,pm:(parseInt(d.pm)||0)*60000,ps:null,ap:2,pc:1});toast('Pause gespeichert')})}
   else if(t.dataset.eshift){const e=S.get(t.dataset.eshift);if(e)shiftForm({...e})}
   else if(t.id==='startRun'){const m=curM();put({id:'run',kind:'run',m:m?m.id:null,start:Date.now(),pm:0,ps:null,bst0:null});toast('Schicht läuft seit '+tstr(new Date()),()=>del('run'))}
   else if(t.id==='editRun')startForm();
