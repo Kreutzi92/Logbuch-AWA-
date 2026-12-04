@@ -270,6 +270,11 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 /* Menü */
 html.scrlk,html.scrlk body{overflow:hidden}
 .dr,.sheet{overscroll-behavior:contain}
+#bellBtn{margin-left:auto;position:relative;width:42px;height:42px;flex:none;border-radius:50%;border:1px solid var(--stroke);background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:var(--shadow)}
+#menuBtn{position:relative}
+.cnt{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font:700 11px/19px var(--font);text-align:center;box-shadow:0 0 0 2px var(--bg,#0c1913)}
+.cnt.in{position:static;margin-left:auto;box-shadow:none}.cnt[hidden]{display:none}
+
 .pgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
 .pc{border:0;border-radius:14px;padding:7px 2px;min-height:64px;display:grid;align-content:start;gap:2px;text-align:center;font:inherit;color:var(--ink);background:var(--glass2);cursor:pointer;min-width:0}
 .pc small{font-size:11px;color:var(--mut)}.pc b{font:600 12px var(--font);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -328,7 +333,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 </head>
 <body class="on-start is-home">
 <header class="hero"><div class="wrap">
-  <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i></button><h1>Schichtwerk <small id="today"></small></h1></div>
+  <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i><b class="cnt" id="menuN" hidden></b></button><h1>Schichtwerk <small id="today"></small></h1><button id="bellBtn" type="button" aria-label="Mitteilungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b class="cnt" id="bellN" hidden></b></button></div>
   <div id="greet"></div>
   <div class="mrow"><select id="mSel" aria-label="Gerät wählen"></select><button class="btn" id="mList">Geräte</button></div>
   <div class="meter">
@@ -433,6 +438,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 
 <div id="drawer" hidden><nav class="dr" aria-label="Menü"><div class="drhead"><img src="apple-touch-icon.png" alt=""><div><b>Schichtwerk</b><small id="drUser">Schicht · Maschine · Zeit</small></div><button type="button" class="drx" data-nav="close" aria-label="Menü schließen">✕</button></div>
 <h4>Übersicht</h4>
+<button data-nav="notif"><span class="ic">🔔</span>Mitteilungen<b class="cnt in" id="drN" hidden></b></button>
 <button data-nav="tab:start"><span class="ic">⌂</span>Dashboard</button>
 <button data-nav="tab:geraete"><span class="ic">🚜</span>Geräte-Übersicht</button>
 <button data-nav="tab:zeit"><span class="ic">⏲</span>Meine Zeit</button>
@@ -938,7 +944,7 @@ function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeo
   if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
     sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
-  ({eintritt:eintrittView,plan:()=>planView(0),pay:payView,shift:shiftsView,konto:kontoView,abs:absView,frei:()=>freeForm(monday(td)),set:zeitView,fuel:fuelView,mach:machView,tasks:tasksView,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+  ({notif:notifView,eintritt:eintrittView,plan:()=>planView(0),pay:payView,shift:shiftsView,konto:kontoView,abs:absView,frei:()=>freeForm(monday(td)),set:zeitView,fuel:fuelView,mach:machView,tasks:tasksView,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)drClose()});
 // Wischen im Inhalt: links/rechts = nächster/vorheriger Reiter, in Unterseiten rechts = zurück
 (()=>{let g=null;const blk=t=>t.closest('input,select,textarea,canvas,.scroll,.sheet,#drawer,.tabs,[data-noswipe]');
@@ -1243,6 +1249,16 @@ function arbzgPause(h,p){const n=p==null?h:h-p/60;return n>9.001?45:n>6.001?30:0
 // Freier Tag laut Plan/Abwesenheit/Feiertag/kein Soll – außer es wird trotzdem gearbeitet
 function offDay(d){const c=zc();d=d||dstr(new Date());const R=run();if(R&&dstr(new Date(R.start))===d)return false;if(all('shift').some(e=>e.date===d))return false;
   const a=absOn(d);if(a)return a.typ==='Frei'||a.typ==='Sonntag'?'frei':a.typ;const h=holName(d,c);if(h)return h;return c.setup&&!sollD(d,c)?'frei':false}
+let TODO=[];
+function bellUpd(n){for(const id of ['bellN','menuN','drN']){const el=$('#'+id);if(el){el.hidden=!n;el.textContent=n>9?'9+':String(n)}}
+  const b=$('#bellBtn');if(b)b.setAttribute('aria-label',n?`Mitteilungen (${n} offen)`:'Mitteilungen');const v=$('#notifList');if(v&&!$('#ov').hidden)notifView()}
+function notifView(){const it=TODO.filter(x=>x[4]!=='off'),off=TODO.find(x=>x[4]==='off');
+  const act=x=>x[0]==='#'?'<button class="btn sm" data-hub="bst">Eintragen</button>':x[3];
+  const html=`<h2>Mitteilungen</h2><form class="f">${off?`<div class="note">☀ ${esc(off[1])} – ${esc(off[2])}</div>`:''}
+  <div class="card todo" id="notifList" style="margin:0">${it.length?it.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${act([d,t,s2,a,c])}</div></div>`).join(''):'<div class="alldone">✓ Keine offenen Mitteilungen</div>'}</div>
+  <p class="note">Hier steht alles, was heute offen ist – dieselbe Zahl wie am App-Symbol.</p></form>`;
+  if($('#notifList')&&!$('#ov').hidden){const y=sheet.scrollTop;openSheet(html,()=>{});sheet.scrollTop=y}else openSheet(html,()=>{});
+  $('#notifList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tile||b.dataset.todo==='week'||b.dataset.dedit)closeSheet();else if(b.dataset.todo)setTimeout(()=>{if($('#notifList'))notifView()},80)})}
 function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date()),items=[];
   if(!m){el.innerHTML='<div class="td"><span class="dot">+</span><div><div class="t">Erstes Gerät anlegen</div><div class="s">Bagger, Radlader …</div></div><div class="act"><button class="btn sm" id="addM">Anlegen</button></div></div>';return}
   const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7,off=offDay(td);
@@ -1255,7 +1271,7 @@ function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dst
   for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
   if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
   if($('#bkSave')&&!me){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
-  el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';setBadge(items.filter(x=>x[4]!=='off').length)}
+  el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';TODO=items;const nb=items.filter(x=>x[4]!=='off').length;setBadge(nb);bellUpd(nb)}
 function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return machForm();const td=dstr(new Date()),D=day(td,m.id);
   openSheet(`<h2>Bst.-Stand · ${esc(m.name)}</h2><form class="f"><input class="bigin" name="b" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'0'}" aria-label="Betriebsstunden" required>
   <p class="note">${D.bst==null?'Wird als „Bst. bei Arbeitsbeginn“ in den Tagesbericht von heute übernommen.':'Wird als aktueller Stand gespeichert.'} Zuletzt: ${f1(bstOf(m.id))}</p>${btns('Speichern')}</form>`,
@@ -1263,6 +1279,7 @@ function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return
     if(D.bst==null)saveDay({...D,bst:b,drv:D.drv??drv});else put({id:nid(),kind:'bst',m:m.id,date:td,time:tstr(new Date()),bst:b});toast('Bst. '+f1(b)+' gespeichert')})}
 let lowOk=0;function confirmLow(b,last){if(lowOk===b){lowOk=0;return true}lowOk=b;toast(`${f1(b)} ist kleiner als ${f1(last)} – nochmal speichern zum Bestätigen`);return false}
 const tickTimer=setInterval(()=>{tick();if(!document.hidden)renderGreet()},15000);
+$('#bellBtn').addEventListener('click',notifView);
 $('#todo').addEventListener('click',e=>{if(e.target.closest('.act,button,input,a'))return;const row=e.target.closest('.td');if(!row)return;const inp=row.querySelector('.act input');if(inp){inp.focus();return}const b=row.querySelector('.act button.ghost')||row.querySelector('.act button');if(b)b.click()});
 {const ms=document.querySelectorAll('.meter>div');if(ms[1]){ms[1].setAttribute('role','button');ms[1].tabIndex=0;ms[1].addEventListener('click',()=>{if(run())startForm();else{document.querySelector('.tab[data-v=start]').click();setTimeout(()=>$('#shiftCard').scrollIntoView({behavior:'smooth',block:'center'}),50)}})}}
 $('#sync').addEventListener('click',()=>nav(typeof cloudOn!=='undefined'&&cloudOn?'sec:acct':'sec:bkInfo'));
