@@ -439,7 +439,7 @@ function render(){
   $('#maintList').innerHTML=ml.length?ml.slice(0,200).map(e=>`<div class="it"><div>${esc(tn(e.task))}<div class="s">${esc(fde(e.date))} ${esc(e.time||'')}${e.bst!=null?' · '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v"><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch nichts eingetragen.</div>';
 }
 // ----- Zeitkonto: Soll/Ist, Gleitzeit, Urlaub -----
-const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'07:45',se:'17:15',sp:45,ps:'12:30',mod6:false,auto:true,setup:false};
+const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'07:45',se:'17:15',sp:30,ps:'12:30',mod6:false,auto:true,setup:false};
 const perDay=c=>c.wh/Math.max(1,c.mod6?5:c.days.length);
 const addMin=(t,n)=>{const[h,m]=t.split(':').map(Number),x=((h*60+m+n)%1440+1440)%1440;return pad(Math.floor(x/60))+':'+pad(x%60)};
 const tmin=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+m};
@@ -510,9 +510,9 @@ function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – dei
     if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
     render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
   const f=sheet.querySelector('form'),calc=()=>{const v=n=>f.elements.namedItem(n).value,brut=(tmin(v('se'))-tmin(v('sb')))/60,sp=parseInt(v('sp'))||0,net=brut-sp/60,wd=5,wh=num(v('wh'))||0,diff=net*wd-wh;
-    const lawP=net>9?45:net>6?30:0;
+    const lawP=arbzgPause(net);
     $('#zCalc').innerHTML=brut>0?`<div class="zs"><div><span>Arbeit pro Tag</span><b>${hm(net)}</b></div><div><span>pro Woche (5 Tage)</span><b>${hm(net*wd)}</b></div><div><span>zum Vertrag</span><b class="${diff<-0.004?'neg':'pos'}">${fh(diff)}</b></div></div>
-      ${sp<lawP?`<div class="note neg">Laut Arbeitszeitgesetz brauchst du bei ${hm(net)} h Arbeit mindestens ${lawP} min Pause.</div>`:''}${Math.abs(diff)>0.1?`<div class="note">Mit diesen Zeiten ${diff>0?'baust du jede Woche '+hm(diff)+' h Plus auf':'fehlen dir jede Woche '+hm(-diff)+' h'} – stimmt das so?</div>`:''}`:''};
+      ${sp<lawP?`<div class="note neg">Laut Arbeitszeitgesetz brauchst du bei ${hm(net)} h Arbeit mindestens ${lawP} min Pause.</div>`:''}<div class="note">Pause wird abgezogen, die Rüstzeit am Abend zählt als Arbeitszeit, weil sie in der Stempelzeit liegt.</div>`:''};
   f.addEventListener('input',calc);f.addEventListener('change',calc);calc()}
 // ----- Freier Tag pro Woche (Mo–Sa-Woche) -----
 const freeOf=mo=>{const w=S.get('fw-'+mo);if(w)return w.day||null;for(let i=0;i<6;i++){const a=absOn(addD(mo,i));if(a&&a.typ==='Frei')return addD(mo,i)}return undefined};
@@ -568,7 +568,7 @@ function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl
   $('#runClock').textContent=c.slice(0,-2);const dc=$('#dashClock');if(dc)dc.textContent=(r.ps?'Pause ':'')+c;
   const ds=$('#dashSub');if(ds)ds.textContent=`seit ${tstr(new Date(r.start))} Uhr · Pause ${Math.round(pm/60000)} min${r.ps?' (läuft)':''}${s>6*3600&&pm<30*60000?' · ab 6 h sind 30 min Pause Pflicht':s>9*3600&&pm<45*60000?' · ab 9 h sind 45 min Pause Pflicht':''}`}
 function pauseMs(r){return (r.pm||0)+(r.ps?Date.now()-r.ps:0)}
-function arbzgPause(h){return h>9?45:h>6?30:0}
+function arbzgPause(h,p){const n=p==null?h:h-p/60;return n>9.001?45:n>6.001?30:0}
 function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date()),items=[];
   if(!m){el.innerHTML='<div class="td"><span class="dot">+</span><div><div class="t">Erstes Gerät anlegen</div><div class="s">Bagger, Radlader …</div></div><div class="act"><button class="btn sm" id="addM">Anlegen</button></div></div>';return}
   const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7;
@@ -630,7 +630,7 @@ function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=
   <label>Notiz<input name="note" placeholder="optional" value="${esc(p.note&&p.note!=='automatisch'?p.note:'')}"></label>${btns('Schicht speichern')}</form>`,
   d=>{const e={id:p.id||nid(),kind:'shift',m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
-    if(shiftHours(e)+e.pause/60>6&&e.pause<arbzgPause(shiftHours(e)+e.pause/60))toast('Hinweis: Laut Arbeitszeitgesetz mind. '+arbzgPause(shiftHours(e)+e.pause/60)+' min Pause');
+    {const need=arbzgPause(shiftHours(e));if(e.pause<need)toast('Hinweis: Laut Arbeitszeitgesetz mind. '+need+' min Pause')}
     put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
   const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
 
@@ -770,7 +770,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
     else if(k==='week'){wk0=monday(td);document.querySelector('.tab[data-v=woche]').click();renderWeek()}
     else if(k==='bk')$('#bkSave').click()}
   else if(t.dataset.tile){setCur(t.dataset.tile);sel=dstr(new Date());wk0=monday(sel);document.querySelector('.tab[data-v=heute]').click();render()}
-  else if(t.id==='stop'){const r=run(),s=new Date(r.start),pmin=Math.round(pauseMs(r)/60000),h=(Date.now()-r.start)/36e5;shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:pmin||arbzgPause(h),bst0:r.bst0??day(dstr(s),r.m||(curM()||{}).id).bst})}
+  else if(t.id==='stop'){const r=run(),s=new Date(r.start),pmin=Math.round(pauseMs(r)/60000),h=(Date.now()-r.start)/36e5;shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:pmin||zc().sp||arbzgPause(h),bst0:r.bst0??day(dstr(s),r.m||(curM()||{}).id).bst})}
   else if(t.id==='cancelRun'){const old=run();del('run');toast('Schicht verworfen',()=>put(old))}
   else if(t.id==='editTasks')tasksForm();
   else if(t.id==='mList')machList();else if(t.id==='addM')machForm()});
