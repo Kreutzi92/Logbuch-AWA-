@@ -80,6 +80,9 @@ nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#111;display:grid;gri
 .tab{background:none;border:0;color:#bbb;font-size:17px;font-weight:600;min-height:60px;cursor:pointer}
 .tab[aria-selected=true]{color:var(--y);box-shadow:inset 0 3px 0 var(--y)}
 section[hidden]{display:none}
+.zs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:6px 0}.zs div{display:grid;gap:2px;align-content:start}.zs span{font-size:13px;color:var(--mut)}.zs b{font:700 clamp(22px,6vw,28px) "Barlow Condensed",sans-serif;white-space:nowrap;font-variant-numeric:tabular-nums}.zs small{font-size:15px;color:var(--mut)}
+.pos{color:var(--ok)}.neg{color:var(--red)}.wd{display:flex;flex-wrap:wrap;gap:0 16px}.wd .cb{margin-top:0}
+.kt{width:100%;border-collapse:collapse;font-size:14px}.kt th,.kt td{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.kt th:nth-child(-n+2),.kt td:nth-child(-n+2){text-align:left}.kt td:nth-child(2){white-space:normal}.kt tr.fut{opacity:.5}.kt .x{min-height:0;padding:0 0 0 4px}
 #lock{position:fixed;inset:0;z-index:50;background:var(--y);color:#111;display:grid;place-items:center;padding:max(24px,env(safe-area-inset-top)) 16px max(24px,env(safe-area-inset-bottom))}
 #lock[hidden]{display:none}
 .lk{width:100%;max-width:340px;display:grid;gap:14px;text-align:center}
@@ -129,6 +132,8 @@ form.f{display:grid;gap:12px}
 
 <main class="wrap">
 <section id="v-start">
+  <h2>Meine Zeit</h2>
+  <div class="card" id="zeitCard"></div>
   <h2>Schicht</h2>
   <div class="card" id="shiftCard"></div>
   <div id="alerts"></div>
@@ -342,7 +347,64 @@ function render(){
   const ml=mine('maint').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),tn=id=>(T.find(t=>t.id===id)||{name:id}).name;
   $('#maintList').innerHTML=ml.length?ml.slice(0,200).map(e=>`<div class="it"><div>${esc(tn(e.task))}<div class="s">${esc(fde(e.date))} ${esc(e.time||'')}${e.bst!=null?' · '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v"><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch nichts eingetragen.</div>';
 }
-function renderDash(){const r=run(),M=machines(),td=dstr(new Date());
+// ----- Zeitkonto: Soll/Ist, Gleitzeit, Urlaub -----
+const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'06:00',se:'14:30',sp:30};
+const zc=()=>({...ZD,...(S.get('zeit')||{})});
+const ABS=['Urlaub','Krank','Gleittag','Feiertag','Sonstiges'];
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return dstr(new Date(y,Math.floor(n/31)-1,n%31+1))}
+const HC={};function hol(y){if(HC[y])return HC[y];const o=easter(y);return HC[y]={[`${y}-01-01`]:'Neujahr',[addD(o,-2)]:'Karfreitag',[addD(o,1)]:'Ostermontag',[`${y}-05-01`]:'Tag der Arbeit',[addD(o,39)]:'Christi Himmelfahrt',[addD(o,50)]:'Pfingstmontag',[addD(o,60)]:'Fronleichnam',[`${y}-10-03`]:'Tag der Deutschen Einheit',[`${y}-11-01`]:'Allerheiligen',[`${y}-12-25`]:'1. Weihnachtstag',[`${y}-12-26`]:'2. Weihnachtstag'}}
+const holName=(d,c)=>c.fs==='NRW'?hol(+d.slice(0,4))[d]||null:null;
+const isWork=(d,c)=>c.days.includes(pdate(d).getDay())&&!holName(d,c);
+const sollD=(d,c)=>isWork(d,c)?c.wh/Math.max(1,c.days.length):0;
+const absOn=d=>S.get('a-'+d);
+const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag')return 0;return (c.wh/Math.max(1,c.days.length))*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
+function istMap(){const M={};for(const e of all('shift'))M[e.date]=(M[e.date]||0)+shiftHours(e);return M}
+const fh=h=>{const m=Math.round(Math.abs(h)*60);return (h<-0.004?'−':'+')+Math.floor(m/60)+':'+pad(m%60)};
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
+function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).sort();return ds[0]||dstr(new Date())}
+function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
+function saldo(c,I){let s=c.s0||0;const td=dstr(new Date());for(let d=zStart(c);d<=td;d=addD(d,1))s+=dayRow(d,c,I).diff;return s}
+function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,rest:c.ul+(c.rest||0)-t-pl}}
+function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td);let wi=0,ws=0;
+  for(let i=0;i<7;i++){const d=addD(mo,i),r=dayRow(d,c,I);wi+=r.ist+r.cr;ws+=sollD(d,c)}
+  const s=saldo(c,I),u=urlaub(c),a=absOn(td),h=holName(td,c);
+  $('#zeitCard').innerHTML=`${a||h?`<div class="note" style="margin-bottom:8px"><b>Heute: ${esc(a?a.typ+(a.half?' (halber Tag)':''):h)}</b></div>`:''}
+  <div class="zs"><div><span>Gleitzeitkonto</span><b class="${s<-0.004?'neg':'pos'}">${fh(s)}</b></div>
+  <div><span>Diese Woche</span><b>${hm(wi)}<small> / ${hm(ws)}</small></b></div>
+  <div><span>Urlaub frei ${new Date().getFullYear()}</span><b>${f1(u.rest)}<small> Tage</small></b>${u.pl?`<span>${f1(u.pl)} verplant</span>`:''}</div></div>
+  <div class="row"><button class="btn ghost sm" data-z="abs">Urlaub / Abwesenheit</button><button class="btn ghost sm" data-z="konto">Zeitkonto</button><button class="btn ghost sm" data-z="set">Einstellungen</button></div>`}
+function absForm(){const td=dstr(new Date());openSheet(`<h2>Abwesenheit eintragen</h2><form class="f"><label>Art<select name="typ">${ABS.map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <div class="g2"><label>Von<input type="date" name="von" value="${td}" required></label><label>Bis<input type="date" name="bis" value="${td}" required></label></div>
+  <label class="cb"><input type="checkbox" name="half"> Halber Tag</label>
+  <p class="note">Freie Tage und Feiertage werden übersprungen. Urlaub, Krank und Sonstiges zählen als erfüllte Sollzeit. Ein Gleittag geht vom Gleitzeitkonto ab.</p>${btns('Speichern')}</form>`,
+  d=>{if(d.bis<d.von){toast('„Bis“ liegt vor „Von“');return false}const c=zc();let n=0;
+    for(let x=d.von;x<=d.bis;x=addD(x,1)){if(!c.days.includes(pdate(x).getDay())||(d.typ!=='Feiertag'&&holName(x,c)))continue;put({id:'a-'+x,kind:'abs',date:x,typ:d.typ,half:!!d.half,ts:Date.now()},true);n++}
+    render();toast(n?`${n} ${n===1?'Tag':'Tage'} eingetragen`:'Keine Arbeitstage im Zeitraum')})}
+let kMon=null;
+function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kMon=kMon||td.slice(0,7);
+  const[y,m]=kMon.split('-').map(Number),first=kMon+'-01',n=new Date(y,m,0).getDate();let rows='',ts=0,ti=0,tdf=0;
+  for(let i=0;i<n;i++){const d=addD(first,i),r=dayRow(d,c,I),fut=d>td,pre=d<zs;
+    if(!r.soll&&!r.ist&&!r.a&&!r.h&&!sollD(d,c))continue;
+    if(!fut&&!pre){ts+=r.soll;ti+=r.ist+r.cr;tdf+=r.diff}
+    const info=[r.h||'',r.a?`${r.a.typ}${r.a.half?' ½':''} <button type="button" class="x" data-dabs="${d}">entfernen</button>`:''].filter(Boolean).join(' · ');
+    rows+=`<tr class="${fut||pre?'fut':''}"><td>${pdate(d).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</td><td>${info}</td><td>${hm(r.soll)}</td><td>${r.ist?hm(r.ist):''}</td><td class="${r.diff<-0.004?'neg':'pos'}">${fut||pre?'':fh(r.diff)}</td></tr>`}
+  openSheet(`<form class="f"><div class="daynav" style="margin:0"><button type="button" class="btn ghost sm" data-km="-1" aria-label="Vormonat">‹</button><h2 style="margin:0;text-align:center">${pdate(first).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h2><button type="button" class="btn ghost sm" data-km="1" aria-label="Folgemonat">›</button></div>
+  <div class="zs"><div><span>Soll (bis heute)</span><b>${hm(ts)}</b></div><div><span>Ist inkl. Urlaub/Krank</span><b>${hm(ti)}</b></div><div><span>Monat ±</span><b class="${tdf<-0.004?'neg':'pos'}">${fh(tdf)}</b></div></div>
+  <div class="note">Gleitzeitkonto gesamt: <b>${fh(saldo(c,I))} h</b> · gezählt ab ${pdate(zs).toLocaleDateString('de-DE')}</div>
+  <div class="scroll"><table class="kt"><thead><tr><th>Tag</th><th>Info</th><th>Soll</th><th>Ist</th><th>±</th></tr></thead><tbody>${rows||'<tr><td colspan="5">Keine Arbeitstage</td></tr>'}</tbody></table></div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+  sheet.querySelectorAll('[data-km]').forEach(b=>b.addEventListener('click',()=>{const dt=new Date(y,m-1+(+b.dataset.km),1);kMon=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}`;kontoView()}));
+  sheet.querySelectorAll('[data-dabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+b.dataset.dabs);toast('Abwesenheit entfernt');kontoView()}))}
+function zeitSet(){const c=zc(),WD2=['So','Mo','Di','Mi','Do','Fr','Sa'];openSheet(`<h2>Arbeitszeit</h2><form class="f">
+  <div class="g2"><label>Wochenstunden<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
+  <div class="fl">Arbeitstage<div class="wd">${[1,2,3,4,5,6,0].map(i=>`<label class="cb"><input type="checkbox" name="d${i}"${c.days.includes(i)?' checked':''}> ${WD2[i]}</label>`).join('')}</div></div>
+  <div class="g2"><label>Resturlaub Vorjahr<input name="rest" inputmode="decimal" value="${inV(c.rest)}"></label><label>Feiertage<select name="fs"><option value="NRW"${c.fs==='NRW'?' selected':''}>NRW automatisch</option><option value=""${c.fs!=='NRW'?' selected':''}>selbst eintragen</option></select></label></div>
+  <div class="g2"><label>Zeitkonto zählt ab<input type="date" name="start" value="${c.start||zStart(c)}"></label><label>Startsaldo in h (z. B. 12,5 oder -3)<input name="s0" value="${inV(c.s0)}"></label></div>
+  <h3>Regelschicht</h3><div class="g2">${timeIn('sb','Beginn',c.sb)}${timeIn('se','Ende',c.se)}</div><label>Pause (Minuten)<input name="sp" inputmode="numeric" value="${c.sp}"></label>
+  <p class="note">Soll pro Arbeitstag = Wochenstunden ÷ Arbeitstage. 39 h und 30 Tage sind nur Startwerte – bitte mit deinem Arbeitsvertrag abgleichen.</p>${btns('Speichern')}</form>`,
+  d=>{const days=[0,1,2,3,4,5,6].filter(i=>d['d'+i]);if(!days.length){toast('Mindestens einen Arbeitstag wählen');return false}
+    put({id:'zeit',kind:'zcfg',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ts:Date.now()});toast('Arbeitszeit gespeichert')})}
+function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date());
   const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
   const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
   $('#shiftCard').innerHTML=r?`<div class="shbig" id="dashClock"></div><div class="s note">seit ${tstr(new Date(r.start))} Uhr${hToday?` · heute schon ${f1(hToday)} h erfasst`:''}</div>${sitSel}
@@ -394,12 +456,13 @@ function fuelForm(){if(!curM())return machForm();const n=new Date(),t=sel===dstr
 function shiftForm(pre){if(!curM())return machForm();const n=new Date(),p=pre||{},pm=p.m||curM().id;openSheet(`<h2>${pre?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
   <div class="g2"><label>Gerät<select name="m">${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
   <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
-  <label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??30}"></label>
+  <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
   <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
   <label>Notiz<input name="note" placeholder="optional"></label>${btns('Schicht speichern')}</form>`,
   d=>{const e={id:nid(),kind:'shift',m:d.m,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
-    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)})}
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
+  const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
 
 function startForm(){const cm=curM(),D=day(dstr(new Date()));openSheet(`<h2>Schicht starten</h2><form class="f">${timeIn('t','Beginn',tstr(new Date()),1)}
   <label>Ich sitze auf<select name="m"><option value="">– später wählen –</option>${machines().map(m=>`<option value="${esc(m.id)}"${cm&&m.id===cm.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>
@@ -448,6 +511,7 @@ function csv(){const qq=v=>`"${String(v??'').replace(/"/g,'""')}"`,fx=n=>n==null
   const rows=[['Gerät','Typ','Datum','Zeit','Ende','Pause min','Stunden','Bst. Beginn','Bst. Ende/Stand','HVO l','AdBlue l','Motoröl l','Hydrauliköl l','Abfahrtskontrolle','Wöchentlich','Aufgabe/Vermerk']];
   for(const D of all('day'))rows.push([mName(mOf(D)),'Tagesbericht',D.date,'','','','',fx(D.bst),'','','',fx(D.motoroel),fx(D.hydoel),`${DAILY.filter(([k])=>D.chk&&D.chk[k]).length}/${DAILY.length}`,WEEKLY.filter(([k])=>D.wk&&D.wk[k]).map(x=>x[1]).join(', '),(D.note||'')+(D.dmgFlag?(D.rep?' [Schaden, gemeldet]':' [Schaden, NICHT gemeldet]'):'')]);
   for(const e of all('shift'))rows.push([mName(mOf(e)),'Schicht',e.date,e.start,e.end,e.pause,fx(shiftHours(e).toFixed(2)),fx(e.bst0),fx(e.bst1),'','','','','','',e.note]);
+  for(const e of all('abs'))rows.push(['','Abwesenheit',e.date,'','','','','','','','','','','','',e.typ+(e.half?' (halber Tag)':'')]);
   for(const e of all('fuel'))rows.push([mName(mOf(e)),'Tanken',e.date,e.time,'','','','',fx(e.bst),fx(e.liter),fx(e.adblue),'','','','',e.note]);
   for(const e of all('maint')){const mt=(S.get(mOf(e))||{}).tasks||DEFAULT_TASKS;rows.push([mName(mOf(e)),'Erinnerung',e.date,e.time,'','','','',fx(e.bst),'','','','','','',(mt.find(t=>t.id===e.task)||{name:e.task}).name+(e.note?' – '+e.note:'')])}
   rows.sort((a,b)=>a===rows[0]?-1:b===rows[0]?1:(a[2]+a[3]).localeCompare(b[2]+b[3]));
@@ -478,6 +542,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.open==='fuel')fuelForm();else if(t.dataset.open==='shift')shiftForm();
   else if(t.dataset.done)doneForm(t.dataset.done);
   else if(t.dataset.del){if(t.dataset.arm){del(t.dataset.del);toast('Gelöscht')}else{t.dataset.arm=1;t.textContent='wirklich löschen?';setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent='löschen'}},3000)}}
+  else if(t.dataset.z)({abs:absForm,konto:kontoView,set:zeitSet})[t.dataset.z]();
   else if(t.id==='startRun')startForm();
   else if(t.dataset.tile){setCur(t.dataset.tile);sel=dstr(new Date());wk0=monday(sel);document.querySelector('.tab[data-v=heute]').click();render()}
   else if(t.id==='stop'){const r=run(),s=new Date(r.start);shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:30,bst0:r.bst0})}
