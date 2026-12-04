@@ -24,7 +24,6 @@ function pubKey(): string {
 }
 const LIMIT = Number(Deno.env.get("ROSTER_DAILY_LIMIT") ?? "15");
 const admin = createClient(URL_, SRK, { auth: { persistSession: false } });
-const client = new Anthropic(); // liest ANTHROPIC_API_KEY
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
 
@@ -78,6 +77,11 @@ Deno.serve(async (req) => {
   if (!["image/jpeg", "image/png", "image/webp"].includes(mt)) return json({ error: "Bildformat" }, 400);
   if (!name) return json({ error: "Name fehlt" }, 400);
 
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) {
+    return json({ error: "Die Foto-Auswertung ist noch nicht freigeschaltet: Im Supabase-Projekt fehlt der Claude-API-Schlüssel (ANTHROPIC_API_KEY)." }, 503);
+  }
+  const client = new Anthropic(); // liest ANTHROPIC_API_KEY
+
   // Kostenbremse: höchstens LIMIT Fotos pro Person und Tag
   const day = new Date().toISOString().slice(0, 10);
   const { data: cnt } = await admin.from("roster_usage").select("n").eq("user_id", u.user.id).eq("day", day).maybeSingle();
@@ -127,8 +131,10 @@ Wenn ein Eintrag schwer lesbar ist, gib deine beste Lesart an und schreib das in
     const out = JSON.parse(text);
     return json(out);
   } catch (e) {
+    console.error("dienstplan:", e instanceof Error ? e.message : e);
     if (e instanceof Anthropic.RateLimitError) return json({ error: "Gerade zu viele Anfragen – bitte gleich nochmal." }, 429);
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: "Auswertung ist noch nicht eingerichtet (API-Schlüssel fehlt)." }, 503);
+    if (e instanceof Anthropic.AuthenticationError) return json({ error: "Der Claude-API-Schlüssel ist ungültig – bitte im Supabase-Projekt prüfen." }, 503);
+    if (e instanceof Anthropic.PermissionDeniedError) return json({ error: "Der Claude-API-Schlüssel darf dieses Modell nicht nutzen (Guthaben/Freigabe prüfen)." }, 503);
     if (e instanceof Anthropic.APIError) return json({ error: "Auswertung fehlgeschlagen (" + e.status + ")." }, 502);
     if (e instanceof SyntaxError) return json({ error: "Antwort war unvollständig – bitte nochmal versuchen." }, 502);
     return json({ error: "Auswertung fehlgeschlagen." }, 500);
