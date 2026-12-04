@@ -410,7 +410,7 @@ const WD=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 // Punkte exakt wie auf dem Wochenbericht
 const DAILY=[['motoroel','Motorölstand'],['hydoel','Hydraulikölstand'],['kuehlfl','Kühlflüssigkeit'],['licht','Beleuchtung'],['luftfilter','Luftfilterkontrolle'],['wisch','Wischwasserbehälter'],['kabine','Kabine innen gereinigt'],['zsk','Kontrolle Zentralschmierung'],['spm','Kontrolle Schmierpunkte Maschine'],['spa','Kontrolle Schmierpunkte Anbaugerät'],['zsf','Auffüllen Zentralschmierung']];
 const WEEKLY=[['aussen','Außenreinigung'],['kuehler','Kühlerreinigung'],['drehkranz','Drehkranz von Bändern gereinigt'],['antrieb','Antriebsstrang von Bändern gereinigt']];
-const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:0,d:0,wd:null},{id:'dkv',name:'Drehkranz-Verzahnung schmieren',h:50,d:0}];
+const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:0,d:0,wd:null}];
 const OLD_IDS=['rund','oel','hyd','dk','kuehl','ausl'];
 
 const S=new Map();let db=null,uid=null,mode='local',me=null,onChange=null;
@@ -907,7 +907,7 @@ function greifSet(tasks,v){const td=dstr(new Date());let T=tasks.map(t=>({...t})
   const n=v==='bst'?{...g,h:10,d:0,wd:null,mode:'bst'}:v?{...g,h:0,d:0,wd:+v,wdFrom:g.wd===+v&&g.wdFrom?g.wdFrom:td,mode:'wd'}:g;
   if(i>=0)T[i]=n;else T.unshift(n);return T}
 // Alte Standard-Aufgaben entfernen, die jetzt im Tagesbericht stehen
-function migrate(){for(const m of machines())if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}}
+function migrate(){for(const m of machines()){if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}const n=S.get(m.id);if(n&&(n.tasks||[]).some(x=>x.id==='dkv'))put({...n,tasks:n.tasks.filter(x=>x.id!=='dkv')},true)}}
 
 const PDFLIB='jspdf.umd.min.js';
 // ----- Wochenbericht als PDF im Layout des Bogens -----
