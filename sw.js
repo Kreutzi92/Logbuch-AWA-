@@ -1,5 +1,5 @@
 // Bagger-Logbuch: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = 'bagger-logbuch-' + VERSION;
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
