@@ -312,7 +312,7 @@ body:not(.on-start) #greet{display:none}
 
 <section id="v-wartung" hidden>
   <h2>Meine Erinnerungen</h2>
-  <p class="note">Was nicht auf dem Bogen steht, aber regelmäßig ansteht, z. B. Greifer und Bolzen abschmieren. Fällig nach Bst. oder Tagen, je nachdem, was zuerst erreicht ist.</p>
+  <p class="note">Was nicht auf dem Bogen steht, aber regelmäßig ansteht, z. B. Greifer und Bolzen abschmieren. Fällig an einem festen Wochentag, nach Bst. oder nach Tagen.</p>
   <div class="card" id="taskList"></div>
   <div class="row"><button class="btn ghost" id="editTasks">Erinnerungen bearbeiten</button></div>
 </section>
@@ -410,7 +410,7 @@ const WD=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 // Punkte exakt wie auf dem Wochenbericht
 const DAILY=[['motoroel','Motorölstand'],['hydoel','Hydraulikölstand'],['kuehlfl','Kühlflüssigkeit'],['licht','Beleuchtung'],['luftfilter','Luftfilterkontrolle'],['wisch','Wischwasserbehälter'],['kabine','Kabine innen gereinigt'],['zsk','Kontrolle Zentralschmierung'],['spm','Kontrolle Schmierpunkte Maschine'],['spa','Kontrolle Schmierpunkte Anbaugerät'],['zsf','Auffüllen Zentralschmierung']];
 const WEEKLY=[['aussen','Außenreinigung'],['kuehler','Kühlerreinigung'],['drehkranz','Drehkranz von Bändern gereinigt'],['antrieb','Antriebsstrang von Bändern gereinigt']];
-const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:10,d:0},{id:'dkv',name:'Drehkranz-Verzahnung schmieren',h:50,d:0}];
+const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:0,d:0,wd:null},{id:'dkv',name:'Drehkranz-Verzahnung schmieren',h:50,d:0}];
 const OLD_IDS=['rund','oel','hyd','dk','kuehl','ausl'];
 
 const S=new Map();let db=null,uid=null,mode='local',me=null,onChange=null;
@@ -447,7 +447,12 @@ function bstNow(){const c=curM();return c?bstOf(c.id):null}
 function bstOf(mid){let m=null;for(const e of S.values()){if(!['fuel','maint','shift','run','day','bst'].includes(e.kind)||(e.kind==='run'?e.m:mOf(e))!==mid)continue;for(const v of [e.bst,e.bst0,e.bst1]){if(typeof v==='number'&&(m==null||v>m))m=v}}return m}
 function shiftHours(e){const[a,b]=[e.start,e.end].map(t=>{const[h,m]=t.split(':').map(Number);return h*60+m});let d=b-a;if(d<0)d+=1440;return Math.max(0,d-(e.pause||0))/60}
 function lastDone(tid,mid){mid=mid||(curM()||{}).id;let l=null;for(const e of all('maint'))if(mOf(e)===mid&&e.task===tid&&(!l||e.date+e.time>l.date+l.time))l=e;return l}
+const WDL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
 function taskState(t,mid){const l=lastDone(t.id,mid),now=mid?bstOf(mid):bstNow();
+  if(t.wd!=null&&t.wd!==''){const td=dstr(new Date()),back=(pdate(td).getDay()-t.wd+7)%7,L=addD(td,-back),nx=addD(L,7);
+    const done=l&&l.date>=L,before=t.wdFrom&&L<t.wdFrom,due=!done&&!before,soon=!due&&addD(nx,-1)===td&&!(l&&l.date>=nx);
+    const p=due?1:Math.min(.99,((pdate(td)-pdate(done?L:addD(L,-7)))/864e5)/7);
+    return{p,due,soon,txt:`Jeden ${WDL[t.wd]}${due?(back===0?' · heute dran':` · seit ${WDL[t.wd]} offen`):done?' · diese Woche erledigt ✓':''}${l?` · zuletzt ${fde(l.date)}`:''}`}}
   if(!l)return{p:1,due:true,txt:'Noch nie eingetragen'};
   let p=0,parts=[];
   if(t.h&&l.bst!=null&&now!=null){const used=now-l.bst;p=Math.max(p,used/t.h);parts.push(`${f1(used)} von ${t.h} Bst.`)}
@@ -727,6 +732,8 @@ function renderGreet(){const el=$('#greet');if(!el)return;const c=zc(),now=new D
   // Rückfrage Pause
   let q='';const tgt=r&&r.auto&&r.apAuto&&!r.pc&&dstr(new Date(r.start))===td&&!r.ps?r:(()=>{const e=S.get('sa-'+td);return e&&e.auto&&!e.pc&&e.pause>0?e:null})();
   if(tgt&&c.ps&&nm>=tmin(c.ps)+c.sp)q=`<div class="gq"><b>Hast du heute deine Pause gemacht?</b><div class="note" style="margin:-4px 0 8px">Eingetragen sind ${tgt.kind==='run'?Math.round(pauseMs(tgt)/60000):tgt.pause} min ab ${esc(c.ps)}.</div><div class="gb"><button class="btn y" data-pq="ja">Ja</button><button class="btn ghost" data-pq="nein">Nein</button><button class="btn ghost" data-pq="anders">Andere Zeit</button></div></div>`;
+  if(!q){const gm=machines().find(m=>(m.tasks||[]).some(t=>t.id==='greif'&&(t.wd==null||t.wd==='')&&t.mode!=='bst'));
+    if(gm)q=`<div class="gq"><b>An welchem Tag schmierst du den Greifer ab?</b><div class="note" style="margin:-4px 0 8px">${esc(gm.name)}${gm.model?' · '+esc(gm.model):''} – dann erinnert dich die App jede Woche an diesem Tag.</div><div class="gb" style="display:grid;grid-template-columns:repeat(3,1fr)">${[1,2,3,4,5,6].map(i=>`<button class="btn ghost" data-gw="${i}" data-gm="${esc(gm.id)}">${WDL[i].slice(0,2)}</button>`).join('')}</div><div class="row" style="margin-top:6px"><button class="lnk" data-gw="bst" data-gm="${esc(gm.id)}">nach Betriebsstunden</button><button class="lnk" data-gw="none" data-gm="${esc(gm.id)}">kein Greifer</button></div></div>`}
   const nOpen=$('#todo')?$('#todo').querySelectorAll('.td').length:0;
   const I=istMap(),lv=liveH(),istT=(I[td]||0)+lv,sollT=sollD(td,c),mo=monday(td);let wi=lv,ws=0;for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
   const sal=saldo(c,I)+(lv&&!I[td]&&lv>sollT?lv-sollT:0),left=tmin(c.se)-nm,runToday=r&&dstr(new Date(r.start))===td;
@@ -867,12 +874,13 @@ function doneForm(tid){const t=tasks().find(x=>x.id===tid),n=new Date();if(!t)re
 
 function tasksForm(){if(!curM())return machForm();let list=tasks().map(t=>({...t}));
   const row=(t,i)=>`<div class="card"><label>Aufgabe<input name="n${i}" value="${esc(t.name)}"></label>
-  <div class="g2"><label>alle … Bst. (0 = nicht)<input name="h${i}" inputmode="decimal" value="${t.h||0}"></label><label>alle … Tage (0 = nicht)<input name="d${i}" inputmode="numeric" value="${t.d||0}"></label></div>
+  <label>Fester Wochentag<select name="w${i}"><option value="">– kein fester Tag –</option>${[1,2,3,4,5,6].map(k=>`<option value="${k}"${+t.wd===k?' selected':''}>jeden ${WDL[k]}</option>`).join('')}</select></label>
+  <div class="g2"><label>oder alle … Bst. (0 = nicht)<input name="h${i}" inputmode="decimal" value="${t.h||0}"></label><label>oder alle … Tage (0 = nicht)<input name="d${i}" inputmode="numeric" value="${t.d||0}"></label></div>
   <input type="hidden" name="id${i}" value="${esc(t.id)}"><button type="button" class="x" data-rm="${i}">entfernen</button></div>`;
   const draw=()=>{sheet.querySelector('#tl').innerHTML=list.map(row).join('')};
   openSheet(`<h2>Erinnerungen · ${esc(curM().name)}</h2><form class="f"><div id="tl"></div><button type="button" class="btn ghost" id="addT">+ Erinnerung hinzufügen</button>${btns('Speichern')}</form>`,
-  d=>{const out=list.map((t,i)=>({id:d['id'+i]||nid(),name:(d['n'+i]||'').trim(),h:num(d['h'+i])||0,d:parseInt(d['d'+i])||0})).filter(t=>t.name);put({...curM(),tasks:out,v:2});toast('Gespeichert')});
-  const sync=()=>{const fd=Object.fromEntries(new FormData(sheet.querySelector('form')));list=list.map((t,i)=>({id:fd['id'+i],name:fd['n'+i],h:num(fd['h'+i])||0,d:parseInt(fd['d'+i])||0}))};
+  d=>{const old=Object.fromEntries(tasks().map(t=>[t.id,t]));const out=list.map((t,i)=>{const id=d['id'+i]||nid(),wd=d['w'+i]?+d['w'+i]:null,o=old[id]||{};return{id,name:(d['n'+i]||'').trim(),h:wd?0:num(d['h'+i])||0,d:wd?0:parseInt(d['d'+i])||0,wd,wdFrom:wd?(o.wd===wd&&o.wdFrom?o.wdFrom:dstr(new Date())):null,mode:wd?'wd':(o.mode==='bst'?'bst':o.mode)}}).filter(t=>t.name);put({...curM(),tasks:out,v:2});toast('Gespeichert')});
+  const sync=()=>{const fd=Object.fromEntries(new FormData(sheet.querySelector('form')));list=list.map((t,i)=>({...t,id:fd['id'+i],name:fd['n'+i],h:num(fd['h'+i])||0,d:parseInt(fd['d'+i])||0,wd:fd['w'+i]?+fd['w'+i]:null}))};
   draw();sheet.querySelector('#addT').addEventListener('click',()=>{sync();list.push({id:nid(),name:'',h:0,d:7});draw();sheet.querySelector(`[name=n${list.length-1}]`).focus()});
   sheet.querySelector('#tl').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){sync();list.splice(+b.dataset.rm,1);draw()}})}
 
@@ -883,14 +891,21 @@ function machForm(id){const m=id?S.get(id):null;openSheet(`<h2>${m?'Gerät bearb
   <label>Name<input name="name" required placeholder="z. B. Bagger Halle 1" value="${esc(m?m.name:'')}"></label>
   <label>Art<select name="typ">${TYPES.map(t=>`<option${(m&&m.typ||'Bagger')===t?' selected':''}>${t}</option>`).join('')}</select></label>
   <label>Modell<input name="model" placeholder="z. B. Liebherr LH 18" value="${esc(m?m.model:'')}"></label>
+  ${(()=>{const g=m?(m.tasks||[]).find(t=>t.id==='greif'):DEFAULT_TASKS[0],v=!g?'none':g.wd!=null&&g.wd!==''?String(g.wd):m&&g.mode==='bst'?'bst':'';
+    return`<label>An welchem Tag schmierst du den Greifer ab?<select name="greif"><option value=""${v===''?' selected':''}>– bitte wählen –</option>${[1,2,3,4,5,6].map(i=>`<option value="${i}"${v===String(i)?' selected':''}>jeden ${WDL[i]}</option>`).join('')}<option value="bst"${v==='bst'?' selected':''}>nach Betriebsstunden (alle 10 Bst.)</option><option value="none"${v==='none'?' selected':''}>kein Greifer an diesem Gerät</option></select></label>`})()}
   ${btns(m?'Speichern':'Gerät anlegen')}${m?`<button type="button" class="x" id="mDel">Gerät entfernen</button>`:''}</form>`,
   d=>{const name=d.name.trim();if(!name){toast('Bitte Namen angeben');return false}
-    if(m){put({...m,name,typ:d.typ,model:d.model.trim()})}
-    else{const first=!machines().length;const nm={id:'m'+nid(),kind:'mach',name,typ:d.typ,model:d.model.trim(),ord:Date.now(),v:2,tasks:DEFAULT_TASKS.map(t=>({...t}))};
+    if(m){put({...m,name,typ:d.typ,model:d.model.trim(),tasks:greifSet(m.tasks||DEFAULT_TASKS.map(t=>({...t})),d.greif)})}
+    else{const first=!machines().length;const nm={id:'m'+nid(),kind:'mach',name,typ:d.typ,model:d.model.trim(),ord:Date.now(),v:2,tasks:greifSet(DEFAULT_TASKS.map(t=>({...t})),d.greif)};
       if(first){for(const e of [...S.values()])if(['fuel','maint','shift','run'].includes(e.kind)&&!e.m)put({...e,m:nm.id},true)}
       put(nm);setCur(nm.id)}
     toast('Gerät gespeichert')});
   const b=sheet.querySelector('#mDel');if(b)b.addEventListener('click',()=>{if(b.dataset.arm){del(m.id);closeSheet();toast('Gerät entfernt – Einträge bleiben im Verlauf')}else{b.dataset.arm=1;b.textContent='Wirklich entfernen? Nochmal tippen'}})}
+function greifSet(tasks,v){const td=dstr(new Date());let T=tasks.map(t=>({...t}));const i=T.findIndex(t=>t.id==='greif');
+  if(v==='none')return T.filter(t=>t.id!=='greif');
+  const g=i>=0?T[i]:{...DEFAULT_TASKS[0]};
+  const n=v==='bst'?{...g,h:10,d:0,wd:null,mode:'bst'}:v?{...g,h:0,d:0,wd:+v,wdFrom:g.wd===+v&&g.wdFrom?g.wdFrom:td,mode:'wd'}:g;
+  if(i>=0)T[i]=n;else T.unshift(n);return T}
 // Alte Standard-Aufgaben entfernen, die jetzt im Tagesbericht stehen
 function migrate(){for(const m of machines())if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}}
 
@@ -978,6 +993,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.z)({abs:absForm,konto:kontoView,set:()=>zeitSet(),frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
   else if(t.dataset.dedit)dayEdit(t.dataset.dedit);
   else if(t.dataset.pq)pauseAnswer(t.dataset.pq);
+  else if(t.dataset.gw){const m=S.get(t.dataset.gm);if(m){put({...m,tasks:greifSet(m.tasks||[],t.dataset.gw)});const v=t.dataset.gw;toast(v==='none'?'Kein Greifer – Erinnerung entfernt':v==='bst'?'Greifer: alle 10 Bst.':'Greifer: jeden '+WDL[+v])}}
   else if(t.dataset.pay)payReveal(t);
   else if(t.dataset.gto){const el=$('#'+t.dataset.gto);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})}
   else if(t.dataset.gname){const v=($('#gName').value||'').trim();if(!v){$('#gName').focus();return}put({...(S.get('zeit')||{id:'zeit',kind:'zcfg'}),name:v,ts:Date.now()});toast('Hallo '+v+'!')}
