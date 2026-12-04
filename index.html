@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5b800">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bagger">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Bagger-Logbuch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: knapp, robust, wie ein Bordbuch im Führerhaus – mit Handschuhen bedienbar.
+   IDEA: der Wochenbericht vom Klemmbrett, nur digital: gleiche Punkte, gleiche Reihenfolge.
+   PICTURE: großer Bst.-Zähler im gelben Feld, darunter die Abfahrtskontrolle zum Abhaken; Wochenbogen als Tabelle.
+   COLOUR and TYPE: Baumaschinen-Gelb, Schwarz, Weiß, Warnrot; Magenta-Balken wie auf dem Bogen; Barlow Condensed + Barlow.
+   LAYOUT: eine Spalte, unten feste Reiter, große Tasten. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f3ef,#121212);--card:light-dark(#fff,#1d1d1b);--ink:light-dark(#111,#f2f2ee);--mut:light-dark(#5d5d58,#a8a8a0);--line:light-dark(#dcdad2,#33332f);--y:#f5b800;--yk:#111;--red:#d92b1c;--ok:light-dark(#2f6f2a,#7cc46f);--mag:light-dark(#8c1d6b,#b5408f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3,.big,.tab,.btn{font-family:"Barlow Condensed",Barlow,sans-serif}
+h2{font-size:24px;margin:24px 0 8px;line-height:1.1}
+h3{font-size:19px;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+h3 small{font:500 14px Barlow,sans-serif;color:var(--mut);white-space:nowrap}
+.wrap{max-width:720px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left))}
+header.hero{background:var(--y);color:var(--yk);padding:max(16px,calc(env(safe-area-inset-top) + 8px)) 0 20px}
+.hero h1{font-size:20px;margin:0;display:flex;justify-content:space-between;gap:8px}
+.hero h1 small{font:500 13px Barlow,sans-serif;opacity:.75}
+.mrow{display:flex;gap:8px;margin-top:12px}.mrow select{flex:1;background:#111;color:var(--y);border-color:#111;font:700 21px "Barlow Condensed",sans-serif;min-height:48px}.mrow .btn{font-size:17px;padding:6px 14px}
+.meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.meter div{background:#111;color:var(--y);border-radius:10px;padding:10px 14px}
+.meter label{display:block;color:#ddd;font-size:13px}
+.big{font-size:clamp(34px,9vw,52px);line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.btn{appearance:none;border:0;border-radius:10px;min-height:48px;padding:10px 16px;font-size:20px;font-weight:700;cursor:pointer;background:#111;color:var(--y)}
+.btn.y{background:var(--y);color:#111}.btn.ghost{background:transparent;color:var(--ink);border:2px solid var(--line)}.btn.sm{min-height:44px;font-size:17px;padding:6px 14px}
+.hero .btn.ghost{color:#111;border-color:#111}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible,.chk:focus-visible{outline:3px solid #1b6fd8;outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}.row .btn{flex:1 1 140px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.card.sec{border-top:6px solid var(--mag)}
+.daynav{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center;margin-top:16px}
+.daynav input{text-align:center;font-weight:600}
+.chk{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:50px;background:none;border:0;border-top:1px solid var(--line);color:var(--ink);font:16px Barlow,sans-serif;text-align:left;padding:6px 0;cursor:pointer}
+.chk:first-of-type{border-top:0}
+.chk .bx{width:30px;height:30px;border:2px solid var(--mut);border-radius:6px;display:grid;place-items:center;font-weight:700;font-size:20px}
+.chk[aria-pressed=true] .bx{background:var(--ok);border-color:var(--ok);color:#fff}
+.chk .s{font-size:13px;color:var(--mut);white-space:nowrap}
+.f label,.fl{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+input,select,textarea{font:16px Barlow,sans-serif;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px;min-height:46px;padding:8px 10px;width:100%}
+textarea{min-height:90px;resize:vertical}
+.cb{display:flex;gap:10px;align-items:center;font-size:15px;color:var(--ink);margin-top:10px;min-height:44px}.cb input{width:26px;height:26px;min-height:0;flex:none}
+.warn{background:var(--red);color:#fff;border-radius:10px;padding:10px 14px;margin:10px 0;font-weight:600}
+.hint{font-size:13px;color:var(--mag);font-weight:600}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.task:first-child{border-top:0}.task .n{font-weight:600}.task .s{font-size:14px;color:var(--mut)}
+.bar{grid-column:1/-1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--ok)}
+.task.due .bar i{background:var(--red)}.task.soon .bar i{background:var(--y)}
+.pill{font:700 12px Barlow,sans-serif;padding:2px 8px;border-radius:99px;background:var(--red);color:#fff;margin-left:6px;white-space:nowrap}
+.list .it{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.list .it:first-child{border-top:0}.it .s{font-size:14px;color:var(--mut);white-space:pre-line}.it .v{text-align:right;font-weight:600;white-space:nowrap}
+.x{background:none;border:0;color:var(--mut);font-size:14px;text-decoration:underline;cursor:pointer;padding:6px 0;min-height:32px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stats .card{margin:0}.stats b{display:block;font:700 26px "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}.stats span{font-size:13px;color:var(--mut)}
+.scroll{overflow-x:auto}
+table.wk{border-collapse:collapse;width:100%;font-size:14px;background:var(--card)}
+.wk th,.wk td{border:1px solid var(--line);padding:5px 4px;text-align:center;font-variant-numeric:tabular-nums}
+.wk td:first-child,.wk th:first-child{text-align:left;font-weight:600;min-width:150px}
+.wk tr.bar td{background:var(--mag);color:#fff;text-align:center;font-weight:600;font-size:13px}
+.wk th button{background:none;border:0;color:var(--ink);font:600 13px Barlow,sans-serif;cursor:pointer;min-height:40px;padding:0;width:100%}
+.wk th.today button{color:var(--mag);text-decoration:underline}
+.wk .ok{color:var(--ok);font-weight:700}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:#111;display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.tab{background:none;border:0;color:#bbb;font-size:17px;font-weight:600;min-height:60px;cursor:pointer}
+.tab[aria-selected=true]{color:var(--y);box-shadow:inset 0 3px 0 var(--y)}
+section[hidden]{display:none}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.tile{display:grid;align-content:start;gap:4px;text-align:left;background:var(--card);border:2px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;color:var(--ink);font:15px Barlow,sans-serif;min-height:150px}
+.tile:focus-visible{outline:3px solid #1b6fd8;outline-offset:2px}
+.tile.on{border-color:var(--y);box-shadow:inset 0 0 0 2px var(--y)}
+.tile .ic{color:var(--ink)}.tile .ic svg{width:64px;height:40px;display:block}
+.tile b{font:700 21px "Barlow Condensed",sans-serif;line-height:1.1}.tile .s{font-size:13px;color:var(--mut)}
+.tile .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tag{font-size:12px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--line);white-space:nowrap}.tag.r{background:var(--red);color:#fff}.tag.y{background:var(--y);color:#111}.tag.g{background:var(--ok);color:#fff}
+.tile.add{place-items:center;align-content:center;text-align:center;border-style:dashed;color:var(--mut);font-weight:600}
+.sit{display:grid;gap:4px;font-size:14px;color:var(--mut);margin-top:10px}
+.shbig{font:700 30px "Barlow Condensed",sans-serif;line-height:1.1}
+form.f{display:grid;gap:12px}
+.tn{display:flex;gap:8px}.tn input{flex:1}.tn .btn{flex:none;min-height:46px;font-size:17px;padding:4px 12px}
+.note{font-size:13px;color:var(--mut)}
+.status{font-size:13px;margin-top:8px;opacity:.8}
+.ov{position:fixed;inset:0;background:#0009;display:grid;place-items:end center;z-index:10}
+.ov[hidden]{display:none}
+.sheet{background:var(--bg);width:100%;max-width:720px;max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.sheet h2{margin-top:0}
+.empty{color:var(--mut);padding:8px 0}
+.toast{position:fixed;left:50%;bottom:76px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+@media(max-width:420px){.stats b{font-size:21px}.wk{font-size:13px}.wk td:first-child,.wk th:first-child{min-width:128px}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <h1>Bagger-Logbuch <small id="today"></small></h1>
+  <div class="mrow"><select id="mSel" aria-label="Gerät wählen"></select><button class="btn" id="mList">Geräte</button></div>
+  <div class="meter">
+    <div><label id="mLbl">Betriebsstunden (Bst.)</label><div class="big" id="bstNow">–</div></div>
+    <div><label id="runLbl">Schicht</label><div class="big" id="runClock">aus</div></div>
+  </div>
+  <div class="status" id="sync">Lädt …</div>
+</div></header>
+
+<main class="wrap">
+<section id="v-start">
+  <h2>Schicht</h2>
+  <div class="card" id="shiftCard"></div>
+  <div id="alerts"></div>
+  <h2>Meine Geräte</h2>
+  <p class="note">Tippe auf ein Gerät für Tagesbericht, Tanken und Checkliste.</p>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<section id="v-heute" hidden>
+  <div class="daynav"><button class="btn ghost sm" id="dPrev" aria-label="Vortag">‹</button><input type="date" id="dSel" aria-label="Tag"><button class="btn ghost sm" id="dNext" aria-label="Folgetag">›</button></div>
+  <div id="dayView"></div>
+</section>
+
+<section id="v-woche" hidden>
+  <div class="daynav"><button class="btn ghost sm" id="wPrev" aria-label="Vorwoche">‹</button><h2 id="wTitle" style="margin:0;text-align:center"></h2><button class="btn ghost sm" id="wNext" aria-label="Folgewoche">›</button></div>
+  <p class="note" id="wSub"></p>
+  <div class="scroll"><table class="wk" id="wTable"></table></div>
+  <h2>Vermerkte Schäden / Wartungsarbeiten</h2>
+  <div class="card list" id="wNotes"></div>
+  <div class="row"><button class="btn ghost" id="wCopy">Woche als Text kopieren</button></div>
+</section>
+
+<section id="v-wartung" hidden>
+  <h2>Meine Erinnerungen</h2>
+  <p class="note">Was nicht auf dem Bogen steht, aber regelmäßig ansteht, z. B. Greifer und Bolzen abschmieren. Fällig nach Bst. oder Tagen, je nachdem, was zuerst erreicht ist.</p>
+  <div class="card" id="taskList"></div>
+  <div class="row"><button class="btn ghost" id="editTasks">Erinnerungen bearbeiten</button></div>
+</section>
+
+<section id="v-verlauf" hidden>
+  <h2>Überblick</h2>
+  <div class="stats">
+    <div class="card"><b id="sWeek">0,0 h</b><span>Arbeitszeit diese Woche</span></div>
+    <div class="card"><b id="sMonth">0,0 h</b><span>Arbeitszeit diesen Monat</span></div>
+    <div class="card"><b id="sFuel">–</b><span>Ø l HVO je Bst.</span></div>
+  </div>
+  <h2>Schichten</h2>
+  <div class="row"><button class="btn y" data-open="shift">+ Schicht nachtragen</button></div>
+  <div class="card list" id="shiftList"></div>
+  <h2>Tanken</h2>
+  <div class="card list" id="fuelList"></div>
+  <h2>Erledigte Erinnerungen</h2>
+  <div class="card list" id="maintList"></div>
+  <h2>Export</h2>
+  <div class="row"><button class="btn ghost" id="dlCsv">CSV für Excel speichern</button><button class="btn ghost" id="cpCsv">CSV kopieren</button></div>
+  <h2>Sicherung</h2>
+  <p class="note" id="bkInfo">Deine Daten liegen nur auf diesem Handy. Speicher regelmäßig eine Sicherung, z. B. in iCloud Drive, Google Drive oder per Mail an dich selbst.</p>
+  <div class="row"><button class="btn y" id="bkSave">Sicherung speichern</button><label class="btn ghost" style="display:grid;place-items:center;flex:1 1 140px">Sicherung laden<input type="file" id="bkLoad" accept=".json,application/json" hidden></label></div>
+</section>
+</main>
+
+<nav class="tabs" role="tablist">
+  <button class="tab" role="tab" data-v="start" aria-selected="true">Start</button>
+  <button class="tab" role="tab" data-v="heute" aria-selected="false">Tag</button>
+  <button class="tab" role="tab" data-v="woche" aria-selected="false">Woche</button>
+  <button class="tab" role="tab" data-v="wartung" aria-selected="false">Wartung</button>
+  <button class="tab" role="tab" data-v="verlauf" aria-selected="false">Verlauf</button>
+</nav>
+
+<div class="ov" id="ov" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const tstr=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const pdate=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=pdate(s);d.setDate(d.getDate()+n);return dstr(d)};
+const fde=s=>pdate(s).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'2-digit'});
+const num=v=>{if(v==null||v==='')return null;let t=String(v).trim();if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=parseFloat(t);return isFinite(n)?n:null};
+const f1=n=>n==null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1});
+const inV=n=>n==null?'':String(n).replace('.',',');
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),2200)};
+const monday=s=>{const d=pdate(s);return addD(s,-((d.getDay()+6)%7))};
+const kw=s=>{const d=pdate(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
+const WD=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+
+// Punkte exakt wie auf dem Wochenbericht
+const DAILY=[['motoroel','Motorölstand'],['hydoel','Hydraulikölstand'],['kuehlfl','Kühlflüssigkeit'],['licht','Beleuchtung'],['luftfilter','Luftfilterkontrolle'],['wisch','Wischwasserbehälter'],['kabine','Kabine innen gereinigt'],['zsk','Kontrolle Zentralschmierung'],['spm','Kontrolle Schmierpunkte Maschine'],['spa','Kontrolle Schmierpunkte Anbaugerät'],['zsf','Auffüllen Zentralschmierung']];
+const WEEKLY=[['aussen','Außenreinigung'],['kuehler','Kühlerreinigung'],['drehkranz','Drehkranz von Bändern gereinigt'],['antrieb','Antriebsstrang von Bändern gereinigt']];
+const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:10,d:0},{id:'dkv',name:'Drehkranz-Verzahnung schmieren',h:50,d:0}];
+const OLD_IDS=['rund','oel','hyd','dk','kuehl','ausl'];
+
+const S=new Map();let db=null,uid=null,mode='local';
+const LS='bagger-logbuch-v1';
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify([...S.values()]))}catch(e){}};
+try{JSON.parse(localStorage.getItem(LS)||'[]').forEach(e=>e&&e.id&&S.set(e.id,e))}catch(e){}
+const q={};
+function put(e,quiet){S.set(e.id,e);saveLocal();if(!quiet)render();if(mode!=='db')return;
+  q[e.id]=(q[e.id]||Promise.resolve()).then(()=>{const cur=S.get(e.id);return cur?db.collection('data/users/'+uid).doc(e.id).set(cur):null}).catch(err=>toast('Nicht gespeichert: '+(err&&err.code||'Fehler')))}
+function del(id){S.delete(id);saveLocal();render();if(mode==='db')q[id]=(q[id]||Promise.resolve()).then(()=>db.collection('data/users/'+uid).doc(id).delete()).catch(()=>toast('Löschen fehlgeschlagen'))}
+
+const all=k=>[...S.values()].filter(e=>e.kind===k);
+const machines=()=>all('mach').sort((a,b)=>(a.ord||0)-(b.ord||0));
+let cur=null;try{cur=localStorage.getItem(LS+'-cur')}catch(e){}
+const curM=()=>{const M=machines();return M.find(m=>m.id===cur)||M[0]||null};
+const setCur=id=>{cur=id;try{localStorage.setItem(LS+'-cur',id)}catch(e){}render()};
+const mOf=e=>e.m||(machines()[0]||{}).id;
+const mine=k=>{const m=curM();return m?all(k).filter(e=>mOf(e)===m.id):[]};
+const tasks=()=>{const m=curM();return m?(m.tasks||DEFAULT_TASKS):[]};
+const wkItems=m=>WEEKLY.filter(([k])=>!(k==='drehkranz'&&m&&m.typ==='Radlader'));
+const TYPES=['Bagger','Radlader','Sonstiges'];
+const ICON={Bagger:'<svg viewBox="0 0 64 40" fill="currentColor"><rect x="4" y="31" width="30" height="7" rx="3.5"/><rect x="6" y="24" width="26" height="6" rx="1"/><rect x="8" y="12" width="12" height="12" rx="1.5"/><path d="M28 24l8-18 12 7" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 11l7 12-9 2z"/></svg>',
+ Radlader:'<svg viewBox="0 0 64 40" fill="currentColor"><circle cx="13" cy="31" r="7"/><circle cx="40" cy="31" r="7"/><rect x="6" y="18" width="40" height="8" rx="2"/><rect x="24" y="5" width="13" height="13" rx="1.5"/><path d="M46 20l8-6" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M52 8h9v16l-12 2z"/></svg>',
+ Sonstiges:'<svg viewBox="0 0 64 40" fill="currentColor"><rect x="6" y="16" width="44" height="12" rx="2"/><rect x="12" y="6" width="14" height="10" rx="1.5"/><circle cx="16" cy="32" r="6"/><circle cx="40" cy="32" r="6"/></svg>'};
+const icon=m=>ICON[(m&&m.typ)||'Bagger']||ICON.Bagger;
+const mName=id=>{const m=S.get(id);return m&&m.kind==='mach'?m.name:'entferntes Gerät'};
+const run=()=>S.get('run')&&S.get('run').start?S.get('run'):null;
+const dayId=(m,d)=>'d-'+m+'-'+d;
+const day=(d,m)=>{m=m||(curM()||{}).id;return S.get(dayId(m,d))||{id:dayId(m,d),kind:'day',m,date:d,chk:{},wk:{}}};
+const saveDay=(o,quiet)=>put({...o,ts:Date.now()},quiet);
+let drv='';try{drv=localStorage.getItem(LS+'-drv')||''}catch(e){}
+
+function bstNow(){const c=curM();return c?bstOf(c.id):null}
+function bstOf(mid){let m=null;for(const e of S.values()){if(!['fuel','maint','shift','run','day'].includes(e.kind)||(e.kind==='run'?e.m:mOf(e))!==mid)continue;for(const v of [e.bst,e.bst0,e.bst1]){if(typeof v==='number'&&(m==null||v>m))m=v}}return m}
+function shiftHours(e){const[a,b]=[e.start,e.end].map(t=>{const[h,m]=t.split(':').map(Number);return h*60+m});let d=b-a;if(d<0)d+=1440;return Math.max(0,d-(e.pause||0))/60}
+function lastDone(tid,mid){mid=mid||(curM()||{}).id;let l=null;for(const e of all('maint'))if(mOf(e)===mid&&e.task===tid&&(!l||e.date+e.time>l.date+l.time))l=e;return l}
+function taskState(t,mid){const l=lastDone(t.id,mid),now=mid?bstOf(mid):bstNow();
+  if(!l)return{p:1,due:true,txt:'Noch nie eingetragen'};
+  let p=0,parts=[];
+  if(t.h&&l.bst!=null&&now!=null){const used=now-l.bst;p=Math.max(p,used/t.h);parts.push(`${f1(used)} von ${t.h} Bst.`)}
+  if(t.d){const days=Math.round((pdate(dstr(new Date()))-pdate(l.date))/864e5);p=Math.max(p,days/t.d);parts.push(days===0?'heute':days===1?'gestern':`vor ${days} Tagen`)}
+  return{p,due:p>=1,soon:p>=.8,txt:`Zuletzt ${fde(l.date)}${l.bst!=null?' bei '+f1(l.bst)+' Bst.':''}${parts.length?' · '+parts.join(' · '):''}`}}
+const ivl=t=>[t.h?`alle ${t.h} Bst.`:'',t.d?(t.d===1?'täglich':`alle ${t.d} Tage`):''].filter(Boolean).join(' / ');
+function taskRow(t){const s=taskState(t),pct=Math.min(100,Math.round(s.p*100));
+  return `<div class="task ${s.due?'due':s.soon?'soon':''}"><div><div class="n">${esc(t.name)}${s.due?'<span class="pill">fällig</span>':''}</div><div class="s">${esc(ivl(t))} · ${esc(s.txt)}</div></div>
+  <button class="btn y sm" data-done="${esc(t.id)}">Erledigt</button><div class="bar"><i style="width:${pct}%"></i></div></div>`}
+
+let sel=dstr(new Date()),wk0=monday(sel);
+const fuelsOn=(d,m)=>all('fuel').filter(e=>e.date===d&&mOf(e)===m).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+const wkDoneOn=(key,m)=>{const mo=monday(sel);for(let i=0;i<6;i++){const dd=addD(mo,i);if(day(dd,m).wk[key])return dd}return null};
+
+function renderDay(){const v=$('#dayView'),cm=curM();
+  if(v.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)){renderDay.dirty=1;return}
+  $('#dSel').value=sel;
+  if(!cm){v.innerHTML='<div class="card"><div class="empty">Leg oben zuerst ein Gerät an, z. B. „Liebherr LH 18“.</div></div>';return}
+  const D=day(sel),n=DAILY.filter(([k])=>D.chk[k]).length,F=fuelsOn(sel,cm.id);
+  const openDmg=all('day').filter(x=>mOf(x)===cm.id&&x.dmgFlag&&!x.rep);
+  v.innerHTML=`${openDmg.length?`<div class="warn">Schaden noch nicht gemeldet: ${openDmg.map(x=>esc(fde(x.date))).join(', ')}. Schäden sind unmittelbar der Betriebs- und Fuhrparkleitung zu melden.</div>`:''}
+  <h2>${esc(WD[(pdate(sel).getDay()+6)%7]||'Sonntag')}, ${esc(pdate(sel).toLocaleDateString('de-DE'))} · KW ${kw(sel)}</h2>
+  <div class="card"><div class="g2"><label class="fl">Geräteführer*in<input data-f="drv" value="${esc(D.drv??drv)}" autocomplete="name"></label><label class="fl">Bst. bei Arbeitsbeginn<input data-f="bst" inputmode="decimal" value="${inV(D.bst)}" placeholder="z. B. 968"></label></div></div>
+  <div class="card sec"><h3>Tägliche Abfahrtskontrolle / Endreinigung <small>${n} von ${DAILY.length}</small></h3>
+  ${DAILY.map(([k,l])=>`<button class="chk" data-chk="${k}" aria-pressed="${!!D.chk[k]}"><span class="bx">${D.chk[k]?'✓':''}</span><span>${l}</span></button>`).join('')}
+  <div class="row"><button class="btn y" id="allOk">${n===DAILY.length?'Alle wieder abwählen':'Alles geprüft – alle abhaken'}</button></div></div>
+  <div class="card sec"><h3>Wöchentliche Reinigungsarbeiten <small>KW ${kw(sel)}</small></h3>
+  ${wkItems(cm).map(([k,l])=>{const on=!!D.wk[k],o=!on&&wkDoneOn(k,cm.id);return `<button class="chk" data-wk="${k}" aria-pressed="${on}"><span class="bx">${on?'✓':''}</span><span>${l}</span><span class="s">${o?'erledigt '+esc(fde(o).slice(0,2)):on?'':'offen'}</span></button>`}).join('')}</div>
+  <div class="card sec"><h3>Kraftstoffe</h3>
+  ${F.length?`<div class="list">${F.map(e=>`<div class="it"><div>${esc(e.time||'')} · bei ${f1(e.bst)} Bst.${e.note?`<div class="s">${esc(e.note)}</div>`:''}</div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join('')}</div>`:'<div class="empty">Heute nicht getankt.</div>'}
+  <div class="row"><button class="btn ghost" data-open="fuel">+ Tanken eintragen</button></div></div>
+  <div class="card sec"><h3>Sonstige Betriebsstoffe <small>nachgefüllt, Liter</small></h3>
+  <div class="g2"><label class="fl">Motorenöl<input data-f="motoroel" inputmode="decimal" value="${inV(D.motoroel)}"></label><label class="fl">Hydrauliköl<input data-f="hydoel" inputmode="decimal" value="${inV(D.hydoel)}"></label></div></div>
+  <div class="card sec"><h3>Vermerkte Schäden / Wartungsarbeiten</h3>
+  <textarea data-f="note" aria-label="Vermerk" placeholder="z. B. Greifer und Bolzen abgeschmiert">${esc(D.note||'')}</textarea>
+  <label class="cb"><input type="checkbox" data-c="dmgFlag" ${D.dmgFlag?'checked':''}> Das ist ein Schaden</label>
+  ${D.dmgFlag?`<label class="cb"><input type="checkbox" data-c="rep" ${D.rep?'checked':''}> An Betriebs- und Fuhrparkleitung gemeldet</label>${D.rep?'':'<div class="hint">Schäden sind unmittelbar nach Bekanntwerden zu dokumentieren und zu melden.</div>'}`:''}</div>
+  ${(()=>{const due=tasks().filter(t=>taskState(t).due);return due.length?`<div class="card"><h3>Erinnerungen fällig</h3>${due.map(taskRow).join('')}</div>`:''})()}`;
+  renderDay.dirty=0}
+
+function renderWeek(){const cm=curM(),t=$('#wTable');$('#wTitle').textContent='KW '+kw(wk0)+' · '+pdate(wk0).getFullYear();
+  if(!cm){t.innerHTML='';$('#wSub').textContent='Noch kein Gerät angelegt.';$('#wNotes').innerHTML='';return}
+  $('#wSub').textContent=`Wochenbericht ${cm.name}${cm.model?' · '+cm.model:''}. Tippe auf einen Tag, um ihn zu bearbeiten.`;
+  const ds=[0,1,2,3,4,5].map(i=>addD(wk0,i)),Ds=ds.map(d=>day(d,cm.id)),Fs=ds.map(d=>fuelsOn(d,cm.id)),today=dstr(new Date());
+  const r=(l,f)=>`<tr><td>${l}</td>${Ds.map((D,i)=>`<td>${f(D,i)}</td>`).join('')}</tr>`,ck=v=>v?'<span class="ok">✓</span>':'',bar=l=>`<tr class="bar"><td colspan="7">${l}</td></tr>`;
+  const fj=(i,k)=>Fs[i].map(e=>e[k]!=null?f1(e[k]):'').filter(Boolean).join(' / ');
+  t.innerHTML=`<thead><tr><th>KW ${kw(wk0)}</th>${ds.map((d,i)=>`<th class="${d===today?'today':''}"><button data-goto="${d}">${WD[i].slice(0,2)}<br>${pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</button></th>`).join('')}</tr></thead><tbody>
+  ${r('Geräteführer*in',D=>esc(D.drv||''))}${r('Bst. bei Arbeitsbeginn',D=>D.bst!=null?f1(D.bst):'')}
+  ${bar('tägliche Abfahrtskontrolle / Endreinigung')}${DAILY.map(([k,l])=>r(l,D=>ck(D.chk[k]))).join('')}
+  ${bar('wöchentliche Reinigungsarbeiten')}${wkItems(cm).map(([k,l])=>r(l,D=>ck(D.wk[k]))).join('')}
+  ${bar('Kraftstoffe')}${r('Bst.-Stand bei Betankung',(D,i)=>fj(i,'bst'))}${r('HVO 100',(D,i)=>fj(i,'liter'))}${r('AdBlue',(D,i)=>fj(i,'adblue'))}
+  ${bar('sonstige Betriebsstoffe')}${r('Motorenöl',D=>D.motoroel!=null?f1(D.motoroel):'')}${r('Hydrauliköl',D=>D.hydoel!=null?f1(D.hydoel):'')}</tbody>`;
+  const notes=Ds.filter(D=>D.note);
+  $('#wNotes').innerHTML=notes.length?notes.map(D=>`<div class="it"><div>${esc(fde(D.date))}<div class="s">${esc(D.note)}</div></div><div class="v">${D.dmgFlag?(D.rep?'Schaden · gemeldet':'<span class="pill">Schaden nicht gemeldet</span>'):''}</div></div>`).join(''):'<div class="empty">Keine Vermerke in dieser Woche.</div>'}
+
+function weekText(){const cm=curM();if(!cm)return'';const ds=[0,1,2,3,4,5].map(i=>addD(wk0,i));let o=`Wochenbericht ${cm.name}${cm.model?' ('+cm.model+')':''} – KW ${kw(wk0)}\n`;
+  ds.forEach((d,i)=>{const D=day(d,cm.id),F=fuelsOn(d,cm.id);if(!D.bst&&!Object.keys(D.chk).length&&!F.length&&!D.note)return;
+    o+=`\n${WD[i]} ${pdate(d).toLocaleDateString('de-DE')}${D.drv?' · '+D.drv:''}${D.bst!=null?' · Bst. '+f1(D.bst):''}\n`;
+    const c=DAILY.filter(([k])=>D.chk[k]).length;o+=`Abfahrtskontrolle: ${c}/${DAILY.length}${c<DAILY.length?' (offen: '+DAILY.filter(([k])=>!D.chk[k]).map(x=>x[1]).join(', ')+')':''}\n`;
+    const w=wkItems(cm).filter(([k])=>D.wk[k]).map(x=>x[1]);if(w.length)o+=`Wöchentlich: ${w.join(', ')}\n`;
+    F.forEach(e=>o+=`Getankt bei ${f1(e.bst)} Bst.: HVO ${f1(e.liter)} l${e.adblue?', AdBlue '+f1(e.adblue)+' l':''}\n`);
+    if(D.motoroel||D.hydoel)o+=`Nachgefüllt: ${D.motoroel?'Motoröl '+f1(D.motoroel)+' l ':''}${D.hydoel?'Hydrauliköl '+f1(D.hydoel)+' l':''}\n`;
+    if(D.note)o+=`Vermerk: ${D.note}\n`});return o}
+
+function render(){
+  const M=machines(),cm=curM();
+  $('#mSel').innerHTML=M.length?M.map(m=>`<option value="${esc(m.id)}"${cm&&m.id===cm.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join(''):'<option>Noch kein Gerät</option>';
+  $('#mSel').disabled=!M.length;$('#mLbl').textContent=cm?'Bst. '+cm.name:'Betriebsstunden (Bst.)';
+  const now=bstNow();$('#bstNow').textContent=now==null?'–':f1(now);
+  $('#today').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  const r=run();
+  tick();renderDash();renderDay();renderWeek();
+  const today=new Date(),mon=pdate(monday(dstr(today)));let w=0,m=0;
+  for(const e of all('shift')){const d=pdate(e.date),h=shiftHours(e);if(d>=mon)w+=h;if(d.getMonth()===today.getMonth()&&d.getFullYear()===today.getFullYear())m+=h}
+  $('#sWeek').textContent=f1(w)+' h';$('#sMonth').textContent=f1(m)+' h';
+  const fu=mine('fuel').filter(e=>e.bst!=null).sort((a,b)=>a.bst-b.bst);
+  $('#sFuel').textContent=fu.length>1&&fu[fu.length-1].bst>fu[0].bst?f1(fu.slice(1).reduce((s,e)=>s+(e.liter||0),0)/(fu[fu.length-1].bst-fu[0].bst)):'–';
+  const T=tasks();
+  $('#taskList').innerHTML=!cm?'<div class="empty">Leg oben zuerst ein Gerät an.</div>':T.map(taskRow).join('')||'<div class="empty">Keine Erinnerungen.</div>';
+  const fl=mine('fuel').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  $('#fuelList').innerHTML=fl.length?fl.map((e,i)=>{const prev=fl.slice(i+1).find(p=>p.bst!=null);const diff=prev&&e.bst!=null?e.bst-prev.bst:null;
+    return `<div class="it"><div>${esc(fde(e.date))} ${esc(e.time||'')}<div class="s">bei ${f1(e.bst)} Bst.${diff!=null?` · ${f1(diff)} Bst. seit letztem Tanken`:''}${diff>0&&e.liter?` · ${f1(e.liter/diff)} l/Bst.`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`}).join(''):'<div class="empty">Für dieses Gerät noch nicht getankt.</div>';
+  const sl=all('shift').sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+  $('#shiftList').innerHTML=sl.length?sl.map(e=>`<div class="it"><div>${esc(fde(e.date))}<div class="s">${esc(mName(mOf(e)))} · ${esc(e.start)}–${esc(e.end)}${e.pause?` · ${esc(e.pause)} min Pause`:''}${e.bst0!=null&&e.bst1!=null?` · Bst. ${f1(e.bst0)} → ${f1(e.bst1)}`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">${f1(shiftHours(e))} h<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Schicht erfasst.</div>';
+  const ml=mine('maint').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),tn=id=>(T.find(t=>t.id===id)||{name:id}).name;
+  $('#maintList').innerHTML=ml.length?ml.slice(0,200).map(e=>`<div class="it"><div>${esc(tn(e.task))}<div class="s">${esc(fde(e.date))} ${esc(e.time||'')}${e.bst!=null?' · '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v"><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch nichts eingetragen.</div>';
+}
+function renderDash(){const r=run(),M=machines(),td=dstr(new Date());
+  const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
+  const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
+  $('#shiftCard').innerHTML=r?`<div class="shbig" id="dashClock"></div><div class="s note">seit ${tstr(new Date(r.start))} Uhr${hToday?` · heute schon ${f1(hToday)} h erfasst`:''}</div>${sitSel}
+    <div class="row"><button class="btn" id="stop">Schicht beenden</button><button class="btn ghost" id="cancelRun">Verwerfen</button></div>`
+   :`<div class="note">${hToday?`Heute erfasst: ${f1(hToday)} h`:'Keine Schicht aktiv.'}</div><div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-open="shift">Nachtragen</button></div>`;
+  const al=[];for(const m of M){const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
+  $('#alerts').innerHTML=al.join('');
+  $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),here=r&&r.m===m.id;
+    return `<button class="tile${here?' on':''}" data-tile="${esc(m.id)}"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span><span class="s">Bst. ${b==null?'–':f1(b)}</span>
+    <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
+  tick()}
+function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl').textContent='Schicht';return}
+  const s=Math.max(0,Math.floor((Date.now()-r.start)/1000)),c=`${Math.floor(s/3600)}:${pad(Math.floor(s/60)%60)} h`;$('#runLbl').textContent='Schicht seit '+tstr(new Date(r.start))+(r.m?' · '+mName(r.m):'');
+  $('#runClock').textContent=c.slice(0,-2);const dc=$('#dashClock');if(dc)dc.textContent=c+' Schicht'}
+const tickTimer=setInterval(tick,15000);
+
+// Tagesbericht-Eingaben
+$('#dayView').addEventListener('change',e=>{const el=e.target,D={...day(sel)};
+  if(el.dataset.f){const k=el.dataset.f;if(k==='drv'||k==='note'){D[k]=el.value.trim();if(k==='drv'){drv=D.drv;try{localStorage.setItem(LS+'-drv',drv)}catch(x){}}}else D[k]=num(el.value);saveDay(D,true);if(renderDay.dirty)render()}
+  else if(el.dataset.c){D[el.dataset.c]=el.checked;if(el.dataset.c==='dmgFlag'&&!el.checked)D.rep=false;saveDay(D)}});
+$('#dayView').addEventListener('focusout',()=>setTimeout(()=>{if(renderDay.dirty)render()},0));
+$('#dSel').addEventListener('change',e=>{if(e.target.value){sel=e.target.value;wk0=monday(sel);render()}});
+$('#dPrev').addEventListener('click',()=>{sel=addD(sel,-1);wk0=monday(sel);render()});
+$('#dNext').addEventListener('click',()=>{sel=addD(sel,1);wk0=monday(sel);render()});
+$('#wPrev').addEventListener('click',()=>{wk0=addD(wk0,-7);renderWeek()});
+$('#wNext').addEventListener('click',()=>{wk0=addD(wk0,7);renderWeek()});
+$('#wCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(weekText());toast('Woche kopiert')}catch(e){toast('Kopieren nicht erlaubt')}});
+
+// ----- Formulare -----
+const ov=$('#ov'),sheet=$('#sheet');
+function openSheet(html,onSubmit){sheet.innerHTML=html;ov.hidden=false;const f=sheet.querySelector('form');
+  f.addEventListener('submit',ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(f));if(onSubmit(d,f)!==false)closeSheet()});
+  sheet.querySelector('[data-close]').addEventListener('click',closeSheet);
+  sheet.querySelectorAll('[data-now]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();const i=f.querySelector(`[name="${b.dataset.now}"]`);if(i){i.value=tstr(new Date());i.dispatchEvent(new Event('input',{bubbles:true}))}}));const i=f.querySelector('input,select');if(i)i.focus()}
+function closeSheet(){ov.hidden=true;sheet.innerHTML=''}
+ov.addEventListener('click',e=>{if(e.target===ov)closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeSheet()});
+const btns=lbl=>`<div class="row"><button class="btn y" type="submit">${lbl}</button><button class="btn ghost" type="button" data-close>Abbrechen</button></div>`;
+const timeIn=(n,l,v,req)=>`<label>${l}<span class="tn"><input type="time" name="${n}" value="${v||''}"${req?' required':''}><button type="button" class="btn ghost" data-now="${n}">Jetzt</button></span></label>`;
+const bstIn=(n,l,v)=>`<label>${l}<input name="${n}" inputmode="decimal" placeholder="z. B. 968" value="${v??''}"></label>`;
+
+function fuelForm(){if(!curM())return machForm();const n=new Date(),t=sel===dstr(n)?tstr(n):'12:00';openSheet(`<h2>Tanken · ${esc(curM().name)}</h2><form class="f">
+  <div class="g2"><label>Datum<input type="date" name="date" value="${sel}" required></label>${timeIn('time','Uhrzeit','')}</div>
+  ${bstIn('bst','Bst.-Stand bei Betankung',inV(bstNow()))}
+  <div class="g2"><label>HVO 100 (Liter)<input name="liter" inputmode="decimal" required></label><label>AdBlue (Liter)<input name="adblue" inputmode="decimal" placeholder="falls getankt"></label></div>
+  <label>Notiz<input name="note" placeholder="optional"></label>${btns('Speichern')}</form>`,
+  d=>{const l=num(d.liter);if(l==null){toast('Bitte Liter HVO angeben');return false}put({id:nid(),kind:'fuel',m:curM().id,date:d.date,time:d.time,liter:l,adblue:num(d.adblue),bst:num(d.bst),note:d.note.trim()});toast('Tanken gespeichert')})}
+
+function shiftForm(pre){if(!curM())return machForm();const n=new Date(),p=pre||{},pm=p.m||curM().id;openSheet(`<h2>${pre?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
+  <div class="g2"><label>Gerät<select name="m">${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
+  <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
+  <label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??30}"></label>
+  <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
+  <label>Notiz<input name="note" placeholder="optional"></label>${btns('Schicht speichern')}</form>`,
+  d=>{const e={id:nid(),kind:'shift',m:d.m,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
+    if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)})}
+
+function startForm(){const cm=curM(),D=day(dstr(new Date()));openSheet(`<h2>Schicht starten</h2><form class="f">${timeIn('t','Beginn',tstr(new Date()),1)}
+  <label>Ich sitze auf<select name="m"><option value="">– später wählen –</option>${machines().map(m=>`<option value="${esc(m.id)}"${cm&&m.id===cm.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>
+  ${bstIn('bst0','Bst. bei Arbeitsbeginn (optional)',cm?inV(D.bst??bstNow()):'')}
+  <p class="note">Wird auch im Tagesbericht als „Bst. bei Arbeitsbeginn“ eingetragen. Die Uhr läuft ab der gewählten Zeit.</p>${btns('Los geht’s')}</form>`,
+  d=>{const b=num(d.bst0);const[hh,mm]=(d.t||tstr(new Date())).split(':').map(Number),st=new Date();st.setHours(hh,mm,0,0);if(st>new Date())st.setDate(st.getDate()-1);const mid=d.m||null;put({id:'run',kind:'run',m:mid,start:st.getTime(),bst0:mid?b:null});if(mid){setCur(mid);if(b!=null){const T=day(dstr(new Date()),mid);saveDay({...T,bst:b,drv:T.drv??drv})}}toast('Schicht läuft')})}
+
+function doneForm(tid){const t=tasks().find(x=>x.id===tid),n=new Date();if(!t)return;openSheet(`<h2>${esc(t.name)}</h2><form class="f">
+  <div class="g2"><label>Datum<input type="date" name="date" value="${dstr(n)}" required></label>${timeIn('time','Uhrzeit','')}</div>
+  ${bstIn('bst','Bst.-Stand',inV(bstNow()))}<label>Notiz<input name="note" placeholder="optional"></label>
+  <label class="cb"><input type="checkbox" name="toNote" checked> Auch als Vermerk im Tagesbericht eintragen</label>${btns('Als erledigt speichern')}</form>`,
+  d=>{const m=curM().id;put({id:nid(),kind:'maint',m,task:t.id,date:d.date,time:d.time,bst:num(d.bst),note:d.note.trim()});
+    if(d.toNote){const D=day(d.date,m),line=`${t.name} am ${pdate(d.date).toLocaleDateString('de-DE')}`;saveDay({...D,note:D.note?D.note+'\n'+line:line})}toast('Erledigt ✓')})}
+
+function tasksForm(){if(!curM())return machForm();let list=tasks().map(t=>({...t}));
+  const row=(t,i)=>`<div class="card"><label>Aufgabe<input name="n${i}" value="${esc(t.name)}"></label>
+  <div class="g2"><label>alle … Bst. (0 = nicht)<input name="h${i}" inputmode="decimal" value="${t.h||0}"></label><label>alle … Tage (0 = nicht)<input name="d${i}" inputmode="numeric" value="${t.d||0}"></label></div>
+  <input type="hidden" name="id${i}" value="${esc(t.id)}"><button type="button" class="x" data-rm="${i}">entfernen</button></div>`;
+  const draw=()=>{sheet.querySelector('#tl').innerHTML=list.map(row).join('')};
+  openSheet(`<h2>Erinnerungen · ${esc(curM().name)}</h2><form class="f"><div id="tl"></div><button type="button" class="btn ghost" id="addT">+ Erinnerung hinzufügen</button>${btns('Speichern')}</form>`,
+  d=>{const out=list.map((t,i)=>({id:d['id'+i]||nid(),name:(d['n'+i]||'').trim(),h:num(d['h'+i])||0,d:parseInt(d['d'+i])||0})).filter(t=>t.name);put({...curM(),tasks:out,v:2});toast('Gespeichert')});
+  const sync=()=>{const fd=Object.fromEntries(new FormData(sheet.querySelector('form')));list=list.map((t,i)=>({id:fd['id'+i],name:fd['n'+i],h:num(fd['h'+i])||0,d:parseInt(fd['d'+i])||0}))};
+  draw();sheet.querySelector('#addT').addEventListener('click',()=>{sync();list.push({id:nid(),name:'',h:0,d:7});draw();sheet.querySelector(`[name=n${list.length-1}]`).focus()});
+  sheet.querySelector('#tl').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){sync();list.splice(+b.dataset.rm,1);draw()}})}
+
+function machList(){const M=machines();openSheet(`<h2>Meine Geräte</h2><form class="f"><div class="card list">${M.length?M.map(m=>`<div class="it"><div>${esc(m.name)}<div class="s">${esc(m.model||'ohne Modell')}</div></div><div class="v"><button type="button" class="btn ghost sm" data-medit="${esc(m.id)}">Bearbeiten</button></div></div>`).join(''):'<div class="empty">Noch kein Gerät.</div>'}</div>
+  ${btns('+ Gerät hinzufügen')}</form>`,()=>{setTimeout(()=>machForm(),0)});
+  sheet.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>machForm(b.dataset.medit)))}
+function machForm(id){const m=id?S.get(id):null;openSheet(`<h2>${m?'Gerät bearbeiten':'Neues Gerät'}</h2><form class="f">
+  <label>Name<input name="name" required placeholder="z. B. Bagger Halle 1" value="${esc(m?m.name:'')}"></label>
+  <label>Art<select name="typ">${TYPES.map(t=>`<option${(m&&m.typ||'Bagger')===t?' selected':''}>${t}</option>`).join('')}</select></label>
+  <label>Modell<input name="model" placeholder="z. B. Liebherr LH 18" value="${esc(m?m.model:'')}"></label>
+  ${btns(m?'Speichern':'Gerät anlegen')}${m?`<button type="button" class="x" id="mDel">Gerät entfernen</button>`:''}</form>`,
+  d=>{const name=d.name.trim();if(!name){toast('Bitte Namen angeben');return false}
+    if(m){put({...m,name,typ:d.typ,model:d.model.trim()})}
+    else{const first=!machines().length;const nm={id:'m'+nid(),kind:'mach',name,typ:d.typ,model:d.model.trim(),ord:Date.now(),v:2,tasks:DEFAULT_TASKS.map(t=>({...t}))};
+      if(first){for(const e of [...S.values()])if(['fuel','maint','shift','run'].includes(e.kind)&&!e.m)put({...e,m:nm.id},true)}
+      put(nm);setCur(nm.id)}
+    toast('Gerät gespeichert')});
+  const b=sheet.querySelector('#mDel');if(b)b.addEventListener('click',()=>{if(b.dataset.arm){del(m.id);closeSheet();toast('Gerät entfernt – Einträge bleiben im Verlauf')}else{b.dataset.arm=1;b.textContent='Wirklich entfernen? Nochmal tippen'}})}
+// Alte Standard-Aufgaben entfernen, die jetzt im Tagesbericht stehen
+function migrate(){for(const m of machines())if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}}
+
+// ----- Export -----
+function csv(){const qq=v=>`"${String(v??'').replace(/"/g,'""')}"`,fx=n=>n==null?'':String(n).replace('.',',');
+  const rows=[['Gerät','Typ','Datum','Zeit','Ende','Pause min','Stunden','Bst. Beginn','Bst. Ende/Stand','HVO l','AdBlue l','Motoröl l','Hydrauliköl l','Abfahrtskontrolle','Wöchentlich','Aufgabe/Vermerk']];
+  for(const D of all('day'))rows.push([mName(mOf(D)),'Tagesbericht',D.date,'','','','',fx(D.bst),'','','',fx(D.motoroel),fx(D.hydoel),`${DAILY.filter(([k])=>D.chk&&D.chk[k]).length}/${DAILY.length}`,WEEKLY.filter(([k])=>D.wk&&D.wk[k]).map(x=>x[1]).join(', '),(D.note||'')+(D.dmgFlag?(D.rep?' [Schaden, gemeldet]':' [Schaden, NICHT gemeldet]'):'')]);
+  for(const e of all('shift'))rows.push([mName(mOf(e)),'Schicht',e.date,e.start,e.end,e.pause,fx(shiftHours(e).toFixed(2)),fx(e.bst0),fx(e.bst1),'','','','','','',e.note]);
+  for(const e of all('fuel'))rows.push([mName(mOf(e)),'Tanken',e.date,e.time,'','','','',fx(e.bst),fx(e.liter),fx(e.adblue),'','','','',e.note]);
+  for(const e of all('maint')){const mt=(S.get(mOf(e))||{}).tasks||DEFAULT_TASKS;rows.push([mName(mOf(e)),'Erinnerung',e.date,e.time,'','','','',fx(e.bst),'','','','','','',(mt.find(t=>t.id===e.task)||{name:e.task}).name+(e.note?' – '+e.note:'')])}
+  rows.sort((a,b)=>a===rows[0]?-1:b===rows[0]?1:(a[2]+a[3]).localeCompare(b[2]+b[3]));
+  return '﻿'+rows.map(r=>r.map(qq).join(';')).join('\r\n')}
+$('#cpCsv').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv());toast('CSV kopiert')}catch(e){toast('Kopieren nicht erlaubt')}});
+async function saveFile(name,text,type){const blob=new Blob([text],{type});const file=new File([blob],name,{type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e&&e.name==='AbortError')return false}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return true}
+$('#dlCsv').addEventListener('click',()=>saveFile(`bagger-logbuch-${dstr(new Date())}.csv`,csv(),'text/csv'));
+$('#bkSave').addEventListener('click',async()=>{const ok=await saveFile(`bagger-logbuch-sicherung-${dstr(new Date())}.json`,JSON.stringify({app:'bagger-logbuch',v:1,at:new Date().toISOString(),data:[...S.values()]}),'application/json');
+  if(ok){try{localStorage.setItem(LS+'-bk',dstr(new Date()))}catch(e){}bkInfo();toast('Sicherung erstellt')}});
+$('#bkLoad').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(j.app!=='bagger-logbuch'||!Array.isArray(j.data))throw 0;
+    openSheet(`<h2>Sicherung laden?</h2><form class="f"><p>Sicherung vom ${esc(new Date(j.at).toLocaleString('de-DE'))} mit ${j.data.length} Einträgen.</p><p class="note">Einträge aus der Sicherung werden übernommen. Was du seitdem neu eingetragen hast, bleibt erhalten.</p>${btns('Übernehmen')}</form>`,
+      ()=>{for(const x of j.data)if(x&&x.id&&typeof x.kind==='string'){const c=S.get(x.id);if(!c||(x.ts||0)>=(c.ts||0))S.set(x.id,x)}saveLocal();render();toast('Sicherung geladen')})}
+  catch(err){toast('Das ist keine gültige Sicherung')}});
+function bkInfo(){let d=null;try{d=localStorage.getItem(LS+'-bk')}catch(e){}const days=d?Math.round((pdate(dstr(new Date()))-pdate(d))/864e5):null;
+  $('#bkInfo').textContent=`Deine Daten liegen nur auf diesem Handy. ${d?`Letzte Sicherung: ${pdate(d).toLocaleDateString('de-DE')}${days>=7?' – mach mal wieder eine!':''}.`:'Noch keine Sicherung gemacht.'} Speicher sie z. B. in iCloud Drive, Google Drive oder schick sie dir per Mail.`}
+bkInfo();
+
+// ----- Klicks -----
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.v){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b===t));document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='v-'+t.dataset.v);window.scrollTo(0,0)}
+  else if(t.dataset.chk){const D=day(sel);saveDay({...D,chk:{...D.chk,[t.dataset.chk]:!D.chk[t.dataset.chk]},drv:D.drv??drv})}
+  else if(t.dataset.wk){const D=day(sel);saveDay({...D,wk:{...D.wk,[t.dataset.wk]:!D.wk[t.dataset.wk]},drv:D.drv??drv})}
+  else if(t.id==='allOk'){const D=day(sel),full=DAILY.every(([k])=>D.chk[k]),c={};DAILY.forEach(([k])=>c[k]=!full);saveDay({...D,chk:c,drv:D.drv??drv});if(!full)toast('Abfahrtskontrolle abgehakt')}
+  else if(t.dataset.goto){sel=t.dataset.goto;document.querySelector('.tab[data-v=heute]').click();render()}
+  else if(t.dataset.open==='fuel')fuelForm();else if(t.dataset.open==='shift')shiftForm();
+  else if(t.dataset.done)doneForm(t.dataset.done);
+  else if(t.dataset.del){if(t.dataset.arm){del(t.dataset.del);toast('Gelöscht')}else{t.dataset.arm=1;t.textContent='wirklich löschen?';setTimeout(()=>{if(t.isConnected){delete t.dataset.arm;t.textContent='löschen'}},3000)}}
+  else if(t.id==='startRun')startForm();
+  else if(t.dataset.tile){setCur(t.dataset.tile);sel=dstr(new Date());wk0=monday(sel);document.querySelector('.tab[data-v=heute]').click();render()}
+  else if(t.id==='stop'){const r=run(),s=new Date(r.start);shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:30,bst0:r.bst0})}
+  else if(t.id==='cancelRun'){if(t.dataset.arm)del('run');else{t.dataset.arm=1;t.textContent='Sicher?'}}
+  else if(t.id==='editTasks')tasksForm();
+  else if(t.id==='mList')machList();else if(t.id==='addM')machForm()});
+$('#mSel').addEventListener('change',e=>setCur(e.target.value));
+document.addEventListener('change',e=>{if(e.target.id==='runM'){const r=run();if(!r)return;const v=e.target.value||null;put({...r,m:v});if(v){setCur(v);toast('Du sitzt jetzt auf '+mName(v))}}});
+
+migrate();render();
+
+// ----- Offline & Speicher -----
+$('#sync').textContent='Gespeichert auf diesem Handy · funktioniert auch ohne Netz';
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+}
+</script>
+</body>
+</html>
