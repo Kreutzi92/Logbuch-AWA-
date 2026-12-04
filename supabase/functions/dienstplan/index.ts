@@ -34,8 +34,8 @@ const SCHEMA = {
         properties: {
           date: { type: "string", description: "Datum als YYYY-MM-DD" },
           code: { type: "string", description: "Eintrag in der Zelle, genau wie geschrieben, leer wenn nichts drinsteht" },
-          color: { type: "string", enum: ["keine", "grün", "gelb", "rot", "blau", "grau", "orange", "andere"] },
-          free: { type: "boolean", description: "true, wenn die Zelle laut Plan einen freien Tag bedeutet (z. B. grün markiert)" },
+          color: { type: "string", enum: ["keine", "grün", "blau", "hellblau", "rot", "gelb", "orange", "grau", "andere"], description: "Hintergrundfarbe der Zelle; das kräftige Türkis/Cyan ist \"hellblau\", das gedeckte Graublau ist \"blau\"" },
+          free: { type: "boolean", description: "true nur, wenn die Zelle grün hinterlegt ist" },
           note: { type: "string", description: "Unsicherheit oder Besonderheit, sonst leer" },
         },
       },
@@ -75,14 +75,15 @@ Deno.serve(async (req) => {
   const today = /^\d{4}-\d{2}-\d{2}$/.test(body.today ?? "") ? body.today : day;
 
   const prompt = `Das Foto zeigt einen Dienstplan (Tabelle: Zeilen = Mitarbeiter, Spalten = Tage).
-Gesuchte Person: "${name}" (Schreibweise im Plan kann abweichen, z. B. Nachname zuerst).
+Gesuchte Person: "${name}" (im Plan steht meist Nachname und Initial, z. B. "Kreutzkamp B.").
 Heute ist ${today}. Wenn im Plan kein Jahr steht, nimm das Jahr, das zu heute am besten passt.
 
 Aufgabe:
 1. Lies aus der Kopfzeile, welches Datum jede Spalte hat.
 2. Finde die Zeile der gesuchten Person.
 3. Gib für jede Spalte dieser Zeile das Datum, den Eintrag (genau wie geschrieben) und die Hintergrundfarbe der Zelle zurück.
-   Eine grün hinterlegte Zelle bedeutet in diesem Betrieb "frei" -> free = true.
+   Grün hinterlegt = frei (free = true). Die Sonntagsspalte ist bei allen orange – gib sie trotzdem mit an.
+   Die Kopfzeile mit KW und Datum kann doppelt vorkommen; nimm die Daten einfach einmal.
 
 Bekannte Kürzel:
 ${codes || "- B: Bagger"}

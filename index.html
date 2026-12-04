@@ -673,8 +673,8 @@ function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);i
     const r=run();if(r&&r.auto&&dstr(new Date(r.start))===dayStr)del('run');const sa=S.get('sa-'+dayStr);if(sa&&sa.auto)del('sa-'+dayStr)}
   put({id:'fw-'+mo,kind:'fwk',day:dayStr||null,ts:Date.now()})}
 // ----- Dienstplan per Foto -----
-const RTYP=['Arbeit','Frei','Urlaub','Krank','Sonstiges','–'];
-const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null}]}};
+const RTYP=['Arbeit','Frei','Gleittag','Urlaub','Krank','Sonstiges','–'];
+const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null},{code:'FA',typ:'Gleittag',m:null}]}};
 const planOn=d=>S.get('pl-'+d);
 function shrinkImg(file,max=2000){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.85).split(',')[1])};
@@ -683,14 +683,14 @@ function rosterForm(){const R=rcfg(),c=zc();
   if(!cloudOn||!me){openSheet(`<h2>Dienstplan einlesen</h2><form class="f"><p>Für das Auslesen per Foto brauchst du ein Konto. Das Foto wird auf dem Server ausgewertet, nicht auf dem Handy.</p><p class="note">Sobald die Konten eingerichtet sind und du angemeldet bist, geht es hier los.</p><div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});return}
   openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
   <p class="note">Fotografiere den Dienstplan oder wähle ein Foto aus. Du prüfst danach jeden Tag, bevor etwas übernommen wird.</p>
-  <label>Dein Name, wie er im Plan steht<input name="name" value="${esc(R.name||'')}" placeholder="z. B. Kreutzkamp Björn" required autocomplete="off"></label>
+  <label>Dein Name, wie er im Plan steht<input name="name" value="${esc(R.name||'')}" placeholder="z. B. Kreutzkamp B." required autocomplete="off"></label>
   <label>Foto<input type="file" name="foto" accept="image/*" required></label>
   <p class="note">Datenschutz: Am besten so zuschneiden, dass nur die Datumszeile und deine Zeile zu sehen sind – die Namen der Kollegen müssen nicht mit. Das Foto wird nur ausgewertet und nicht gespeichert.</p>
   <h3>Kürzel</h3><div id="rcList"></div><button type="button" class="lnk" id="rcAdd">+ Kürzel hinzufügen</button>
-  <p class="note">Grün hinterlegte Tage gelten als frei.</p>
+  <p class="note">Grün hinterlegt = frei. FA = Freizeitausgleich (geht vom Gleitzeitkonto ab). Bei Rot fragt die App jedes Mal nach. Sonntag wird ignoriert.</p>
   <div class="note" id="rMsg" role="status"></div>
   ${btns('Foto auswerten')}</form>`,(d,f)=>{rosterRun(d,f);return false});
-  const M=machines(),list=$('#rcList'),row=x=>`<div class="g2 rc" style="grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);margin-bottom:8px"><input class="rcC" value="${esc(x.code)}" placeholder="B" aria-label="Kürzel"><select class="rcT" aria-label="Bedeutung">${RTYP.slice(0,5).map(t=>`<option${x.typ===t?' selected':''}>${t}</option>`).join('')}</select><select class="rcM" aria-label="Gerät"><option value="">– kein Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${x.m===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;
+  const M=machines(),list=$('#rcList'),row=x=>`<div class="g2 rc" style="grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);margin-bottom:8px"><input class="rcC" value="${esc(x.code)}" placeholder="B" aria-label="Kürzel"><select class="rcT" aria-label="Bedeutung">${RTYP.slice(0,6).map(t=>`<option${x.typ===t?' selected':''}>${t}</option>`).join('')}</select><select class="rcM" aria-label="Gerät"><option value="">– kein Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${x.m===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;
   list.innerHTML=R.codes.map(row).join('');$('#rcAdd').onclick=()=>list.insertAdjacentHTML('beforeend',row({code:'',typ:'Arbeit',m:null}))}
 async function rosterRun(d,f){const msg=$('#rMsg'),btn=f.querySelector('[type=submit]'),file=f.foto.files[0];if(!file)return;
   const codes=[...f.querySelectorAll('.rc')].map(r=>({code:r.querySelector('.rcC').value.trim(),typ:r.querySelector('.rcT').value,m:r.querySelector('.rcM').value||null})).filter(x=>x.code);
@@ -702,12 +702,14 @@ async function rosterRun(d,f){const msg=$('#rMsg'),btn=f.querySelector('[type=su
     if(!data||!data.found){msg.textContent=`„${R.name}“ wurde im Plan nicht gefunden. Prüf die Schreibweise oder mach ein schärferes Foto.`;btn.disabled=false;btn.textContent='Foto auswerten';return}
     rosterReview(data,R)}
   catch(e){msg.textContent=e.message||'Auswertung fehlgeschlagen.';btn.disabled=false;btn.textContent='Foto auswerten'}}
-function rosterSuggest(x,R,td){const hit=R.codes.find(k=>k.code.toLowerCase()===String(x.code||'').trim().toLowerCase());
-  if(x.free||x.color==='grün')return{t:'Frei'};if(hit)return{t:hit.typ,m:hit.m};if(!String(x.code||'').trim())return{t:'–'};return{t:'–',unk:1}}
+function rosterSuggest(x,R,td){const code=String(x.code||'').trim(),hit=R.codes.find(k=>k.code.toLowerCase()===code.toLowerCase());
+  if(pdate(x.date).getDay()===0)return{t:'–'};
+  if(x.color==='grün')return{t:'Frei'};if(x.color==='rot')return{t:'–',ask:'Rot – bitte auswählen (Urlaub, Krank …)'};
+  if(hit)return{t:hit.typ,m:hit.m};if(!code)return{t:'–'};return{t:'–',ask:'Kürzel unbekannt – bitte auswählen'}}
 function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=(data.days||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
   const rows=days.map((x,i)=>{const s=rosterSuggest(x,R,td),past=x.date<td,t=past?'–':s.t,a=absOn(x.date);
-    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.unk?' · Kürzel unbekannt':''}${past?' · vorbei':''}</div></div>
+    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
     <div class="v" style="display:grid;gap:6px;min-width:150px"><select class="rrT" aria-label="Übernehmen als">${RTYP.map(o=>`<option${o===t?' selected':''} value="${o}">${o==='–'?'nicht ändern':o}</option>`).join('')}</select>
     <select class="rrM" aria-label="Gerät"${t==='Arbeit'?'':' hidden'}><option value="">– Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${(s.m||'')===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div></div>`}).join('');
   openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${esc(data.person||R.name)}${data.period?' · '+esc(data.period):''} · ${days.length} Tage erkannt. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
@@ -718,7 +720,7 @@ function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','M
   sheet.querySelectorAll('.rrT').forEach(s=>s.addEventListener('change',()=>{s.nextElementSibling.hidden=s.value!=='Arbeit'}))}
 function rosterApply(f,days,R,learn){const by=Object.fromEntries(days.map(x=>[x.date,x])),codes=[...R.codes];let n=0;const td=dstr(new Date()),wk={};
   for(const el of f.querySelectorAll('.rr')){const d=el.dataset.d,t=el.querySelector('.rrT').value,m=el.querySelector('.rrM').value||null,x=by[d],a=absOn(d);if(t==='–')continue;
-    if(learn&&x&&x.code&&!x.free&&x.color!=='grün'&&!codes.some(k=>k.code.toLowerCase()===x.code.trim().toLowerCase()))codes.push({code:x.code.trim(),typ:t,m:t==='Arbeit'?m:null});
+    if(learn&&x&&x.code&&x.color!=='grün'&&x.color!=='rot'&&!codes.some(k=>k.code.toLowerCase()===x.code.trim().toLowerCase()))codes.push({code:x.code.trim(),typ:t,m:t==='Arbeit'?m:null});
     if(t==='Arbeit'){if(a&&a.typ==='Frei')del('a-'+d);put({id:'pl-'+d,kind:'plan',date:d,m,ts:Date.now()},true);if(m&&d===td){const r=run();if(r&&!r.m)put({...r,m},true);setCur(m)}}
     else{if(a&&a.typ!==t)del('a-'+d);put({id:'a-'+d,kind:'abs',date:d,typ:t,half:false,ts:Date.now()},true);del('pl-'+d);
       if(t==='Frei'){const mo=monday(d);if(!wk[mo]){wk[mo]=1;put({id:'fw-'+mo,kind:'fwk',day:d,ts:Date.now()},true)}}
