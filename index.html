@@ -635,7 +635,10 @@ const fh=h=>{const m=Math.round(Math.abs(h)*60);return (h<-0.004?'−':'+')+Math
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
 function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).sort();return ds[0]||dstr(new Date())}
 function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
-function saldo(c,I){let s=c.s0||0;const td=dstr(new Date());for(let d=zStart(c);d<=td;d=addD(d,1))s+=dayRow(d,c,I).diff;return s}
+// Vor dem Kontostart zählen nur Tage, an denen du selbst etwas eingetragen hast (Schicht/Abwesenheit)
+const kIn=(d,zs,I)=>d>=zs||!!I[d]||!!absOn(d);
+function kFrom(c){const zs=zStart(c),ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).filter(d=>d<zs).sort();return ds[0]||zs}
+function saldo(c,I){let s=c.s0||0;const td=dstr(new Date()),zs=zStart(c);for(let d=kFrom(c);d<=td;d=addD(d,1))if(kIn(d,zs,I))s+=dayRow(d,c,I).diff;return s}
 function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,ul:ulYear(c,y),rest:ulYear(c,y)+(c.rest||0)-t-pl}}
 // TVöD § 26: im Eintrittsjahr 1/12 je vollem Monat, ab halbem Tag aufrunden
 function ulYear(c,y){const e=c.eintritt;if(!e||e.slice(0,4)!==y)return c.ul;if(e.slice(0,4)>y)return 0;const m=+e.slice(5,7),full=e.slice(8)==='01'?13-m:12-m,v=c.ul*full/12;return v%1>=.5?Math.ceil(v):Math.floor(v)}
@@ -677,14 +680,14 @@ function absForm(pre){const td=typeof pre==='string'?pre:dstr(new Date());openSh
 let kMon=null;
 function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kMon=kMon||td.slice(0,7);
   const[y,m]=kMon.split('-').map(Number),first=kMon+'-01',n=new Date(y,m,0).getDate();let rows='',ts=0,ti=0,tdf=0;
-  for(let i=0;i<n;i++){const d=addD(first,i),r=dayRow(d,c,I),fut=d>td,pre=d<zs;
+  for(let i=0;i<n;i++){const d=addD(first,i),r=dayRow(d,c,I),fut=d>td,pre=!kIn(d,zs,I);
     if(!r.soll&&!r.ist&&!r.a&&!r.h&&!sollD(d,c))continue;
     if(!fut&&!pre){ts+=r.soll;ti+=r.ist+r.cr;tdf+=r.diff}
     const info=[r.h||'',r.a?`${r.a.typ}${r.a.half?' ½':''} <button type="button" class="x" data-dabs="${d}">entfernen</button>`:''].filter(Boolean).join(' · ');
     rows+=`<tr class="${fut||pre?'fut':''}"><td><button type="button" class="x" data-kd="${d}">${pdate(d).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</button></td><td>${info}</td><td>${hm(r.soll)}</td><td>${r.ist?hm(r.ist):''}</td><td class="${r.diff<-0.004?'neg':'pos'}">${fut||pre?'':fh(r.diff)}</td></tr>`}
   openSheet(`<form class="f"><div class="daynav" style="margin:0"><button type="button" class="btn ghost sm" data-km="-1" aria-label="Vormonat">‹</button><h2 style="margin:0;text-align:center">${pdate(first).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h2><button type="button" class="btn ghost sm" data-km="1" aria-label="Folgemonat">›</button></div>
   <div class="zs"><div><span>Soll (bis heute)</span><b>${hm(ts)}</b></div><div><span>Ist inkl. Urlaub/Krank</span><b>${hm(ti)}</b></div><div><span>Monat ±</span><b class="${tdf<-0.004?'neg':'pos'}">${fh(tdf)}</b></div></div>
-  <div class="note">Gleitzeitkonto gesamt: <b>${fh(saldo(c,I))} h</b> · gezählt ab ${pdate(zs).toLocaleDateString('de-DE')}</div>
+  <div class="note">Gleitzeitkonto gesamt: <b>${fh(saldo(c,I))} h</b> · Konto ab ${pdate(zs).toLocaleDateString('de-DE')}${kFrom(c)<zs?', frühere Tage mit Eintrag zählen mit':''}</div>
   <div class="scroll"><table class="kt"><thead><tr><th>Tag</th><th>Info</th><th>Soll</th><th>Ist</th><th>±</th></tr></thead><tbody>${rows||'<tr><td colspan="5">Keine Arbeitstage</td></tr>'}</tbody></table></div>
   <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
   sheet.querySelectorAll('[data-km]').forEach(b=>b.addEventListener('click',()=>{const dt=new Date(y,m-1+(+b.dataset.km),1);kMon=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}`;kontoView()}));
@@ -1065,7 +1068,7 @@ function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=i
     ${dtile({cls:'wide',attr:`data-medit="${id}"`,k:'Gerät bearbeiten',i:'✎',sub:'Name, Modell, Wartungsintervalle'})}
     </div>`}}
   const sal=saldo(c,I),u=urlaub(c),mo=monday(td);let wi=0,ws=0;for(let i=0;i<7;i++){const r=dayRow(addD(mo,i),c,I);wi+=r.ist+r.cr;ws+=sollD(addD(mo,i),c)}
-  const ym=td.slice(0,7),zs=zStart(c);let mi=0,mdf=0;for(let d=ym+'-01';d<=td;d=addD(d,1)){if(d<zs)continue;const r=dayRow(d,c,I);mi+=r.ist;mdf+=r.diff}
+  const ym=td.slice(0,7),zs=zStart(c);let mi=0,mdf=0;for(let d=ym+'-01';d<=td;d=addD(d,1)){if(!kIn(d,zs,I))continue;const r=dayRow(d,c,I);mi+=r.ist;mdf+=r.diff}
   const up=all('abs').filter(a=>a.date>=td&&a.typ!=='Frei').sort((a,b)=>a.date.localeCompare(b.date)),nx=up[0];
   const p7=[...Array(7)].map((_,i)=>{const d=addD(td,i),a=absOn(d),pl=planOn(d),h=holName(d,c),sd=sollD(d,c);
     const[cl,t]=a?(a.typ==='Frei'?['f','frei']:['a',ABK[a.typ]||a.typ]):h?['f','Feiert.']:pl||sd?['w',pl&&pl.m&&S.get(pl.m)?S.get(pl.m).name:'Arbeit']:['f','frei'];
@@ -1170,7 +1173,7 @@ function fuelForm(){if(!curM())return machForm();setTimeout(()=>sheet.querySelec
 
 // Überstunden einer Schicht: Tages-Ist (mit dieser Schicht) minus Soll des Tages
 function shiftOT(e){const c=zc(),I=istMap();if(e.id&&S.get(e.id)){const o=S.get(e.id);I[o.date]=(I[o.date]||0)-shiftHours(o)}
-  I[e.date]=(I[e.date]||0)+shiftHours(e);const r=dayRow(e.date,c,I);return{h:shiftHours(e),soll:r.soll,diff:r.diff,pre:!!c.start&&e.date<c.start,zs:c.start,a:r.a,hol:r.h}}
+  I[e.date]=(I[e.date]||0)+shiftHours(e);const r=dayRow(e.date,c,I);return{h:shiftHours(e),soll:r.soll,diff:r.diff,pre:false,zs:c.start,a:r.a,hol:r.h}}
 const otTxt=o=>Math.abs(o.diff)<.004?'genau im Soll':o.diff>0?fh(o.diff)+' Überstunden':fh(o.diff)+' Minusstunden';
 function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre&&!p.add?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
   <div class="g2"><label>Gerät<select name="m"><option value="">– ohne Gerät –</option>${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
