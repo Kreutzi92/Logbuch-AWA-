@@ -1,5 +1,5 @@
 // Schichtwerk: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION='v29';
+const VERSION='v30';
 const CACHE = 'bagger-logbuch-' + VERSION;
 const CORE = ['./', './index.html', './jspdf.umd.min.js', './supabase.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 

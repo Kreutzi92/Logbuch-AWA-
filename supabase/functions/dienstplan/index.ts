@@ -1,5 +1,5 @@
 // Schichtwerk: liest ein Foto vom Dienstplan aus.
-// Aufruf aus der App (angemeldet, Zwei-Faktor), Body:
+// Aufruf aus der App (angemeldet, Zwei-Faktor oder Face ID), Body:
 //   { image: <base64 ohne Präfix>, media_type: "image/jpeg", name: "Kreutzkamp Björn",
 //     codes: [{ code: "B", meaning: "Bagger" }, ...], today: "2026-12-04" }
 // Antwort: { found, person, period, days: [{ date, code, color, free, note }], notes }
@@ -17,6 +17,11 @@ function secretKey(): string {
   try { const m = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}"); return m.default ?? Object.values(m)[0] as string; } catch { return ""; }
 }
 const SRK = secretKey();
+function pubKey(): string {
+  const legacy = Deno.env.get("SUPABASE_ANON_KEY");
+  if (legacy) return legacy;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}"); return m.default ?? Object.values(m)[0] as string; } catch { return ""; }
+}
 const LIMIT = Number(Deno.env.get("ROSTER_DAILY_LIMIT") ?? "15");
 const admin = createClient(URL_, SRK, { auth: { persistSession: false } });
 const client = new Anthropic(); // liest ANTHROPIC_API_KEY
@@ -58,10 +63,12 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer /i, "");
   const { data: u, error: ue } = await admin.auth.getUser(jwt);
   if (ue || !u?.user) return json({ error: "Nicht angemeldet" }, 401);
-  try {
-    const claims = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    if (claims.aal !== "aal2") return json({ error: "Zwei-Faktor fehlt" }, 403);
-  } catch { return json({ error: "Token" }, 401); }
+  // Zwei-Faktor oder bestätigter Passkey (Face ID) – dieselbe Regel wie in der Datenbank
+  const asUser = createClient(URL_, pubKey(), {
+    auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } },
+  });
+  const { data: ok } = await asUser.rpc("session_ok");
+  if (ok !== true) return json({ error: "Zwei-Faktor fehlt" }, 403);
 
   let body: { image?: string; media_type?: string; name?: string; codes?: { code: string; meaning: string }[]; today?: string };
   try { body = await req.json(); } catch { return json({ error: "Ungültige Anfrage" }, 400); }
