@@ -246,11 +246,23 @@ h2 .h2s{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:6px;letter-s
 .greet .gname{display:flex;gap:8px;margin-top:10px}.greet .gname input{flex:1}
 .gchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.gchip{border:1px solid var(--line);background:rgba(127,127,127,.08);color:var(--ink);border-radius:99px;padding:6px 12px;font:600 13px Inter,sans-serif;cursor:pointer}
 .td{cursor:pointer}.meter>div{cursor:pointer}#sync{cursor:pointer}
+
+body:not(.on-start) #greet{display:none}
+.hero .greet{margin:12px 0 2px;color:#f2f2ee;background:linear-gradient(135deg,rgba(245,184,0,.22),rgba(245,184,0,.05) 65%),rgba(255,255,255,.04);border-color:rgba(245,184,0,.35)}
+.hero .greet p{color:#c9c9c1}.hero .greet .note{color:#a8a8a0}.hero .greet .gq{border-color:rgba(255,255,255,.12)}
+.hero .greet .gchip{color:#f2f2ee;border-color:rgba(255,255,255,.16)}.hero .greet .btn.ghost{color:#f2f2ee;border-color:rgba(255,255,255,.2)}
+.hero .greet input{background:#16171a;color:#f2f2ee;border-color:#3a3a35}
+.gsum{margin:10px 0 0;font-weight:600;color:#f2f2ee!important}
+.gstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px}
+.gstat{border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px 6px;background:rgba(0,0,0,.25);color:#f2f2ee;display:grid;gap:1px;text-align:left;font:inherit;cursor:pointer;min-width:0}
+.gstat span{font-size:11px;color:#a8a8a0;white-space:nowrap}.gstat b{font:800 18px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}.gstat small{font-size:11px;color:#a8a8a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gstat b.pos{color:#7cc46f}.gstat b.neg{color:#ff7a6b}.gstat b.y{color:var(--y)}
 </style>
 </head>
-<body>
+<body class="on-start">
 <header class="hero"><div class="wrap">
   <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i></button><h1>Bagger-Logbuch <small id="today"></small></h1></div>
+  <div id="greet"></div>
   <div class="mrow"><select id="mSel" aria-label="Gerät wählen"></select><button class="btn" id="mList">Geräte</button></div>
   <div class="meter">
     <div><label id="mLbl">Betriebsstunden (Bst.)</label><div class="big" id="bstNow">–</div></div>
@@ -261,7 +273,6 @@ h2 .h2s{font:500 12px Inter,sans-serif;color:var(--mut);margin-left:6px;letter-s
 
 <main class="wrap">
 <section id="v-start">
-  <div id="greet"></div>
   <h2>Heute</h2>
   <div class="card hcard" id="shiftCard"></div>
   <div class="kpis" id="kpis"></div>
@@ -674,9 +685,17 @@ function renderGreet(){const el=$('#greet');if(!el)return;const c=zc(),now=new D
   let q='';const tgt=r&&r.auto&&r.apAuto&&!r.pc&&dstr(new Date(r.start))===td&&!r.ps?r:(()=>{const e=S.get('sa-'+td);return e&&e.auto&&!e.pc&&e.pause>0?e:null})();
   if(tgt&&c.ps&&nm>=tmin(c.ps)+c.sp)q=`<div class="gq"><b>Hast du heute deine Pause gemacht?</b><div class="note" style="margin:-4px 0 8px">Eingetragen sind ${tgt.kind==='run'?Math.round(pauseMs(tgt)/60000):tgt.pause} min ab ${esc(c.ps)}.</div><div class="gb"><button class="btn y" data-pq="ja">Ja</button><button class="btn ghost" data-pq="nein">Nein</button><button class="btn ghost" data-pq="anders">Andere Zeit</button></div></div>`;
   const nOpen=$('#todo')?$('#todo').querySelectorAll('.td').length:0;
-  el.innerHTML=`<div class="greet"><h3>${hi}${nmn?', '+esc(nmn):''}! 👋</h3><p>${sub}</p>
+  const I=istMap(),lv=liveH(),istT=(I[td]||0)+lv,sollT=sollD(td,c),mo=monday(td);let wi=lv,ws=0;for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
+  const sal=saldo(c,I)+(lv&&!I[td]?lv-sollT:0),left=tmin(c.se)-nm,runToday=r&&dstr(new Date(r.start))===td;
+  const ende=runToday?(left>0?{b:esc(c.se),s:'noch '+hm(left/60)+' h'}:{b:'jetzt',s:'Schicht beenden'}):tdS.length?{b:esc(tdS[tdS.length-1].end),s:'erledigt'}:sollT?{b:esc(c.se),s:'geplant'}:{b:'frei',s:'heute'};
+  el.innerHTML=`<div class="greet"><h3>${hi}${nmn?', '+esc(nmn):''}! 👋</h3><p class="gsum">Hier ist dein Tag im Kurzüberblick:</p>
+  <div class="gstats"><button class="gstat" data-dedit="${td}"><span>Heute</span><b class="${runToday?'y':''}">${hm(istT)}</b><small>${sollT?'von '+hm(sollT):'kein Soll'}</small></button>
+  <button class="gstat" data-z="konto"><span>Woche</span><b>${hm(wi)}</b><small>von ${hm(ws)}</small></button>
+  <button class="gstat" data-z="konto"><span>Gleitzeit</span><b class="${sal<-0.004?'neg':'pos'}">${fh(sal)}</b><small>Konto</small></button>
+  <button class="gstat" data-gto="shiftCard"><span>Feierabend</span><b>${ende.b}</b><small>${ende.s}</small></button></div>
+  <p>${sub}</p>
   ${!c.name?`<div class="gname"><input id="gName" placeholder="Wie heißt du?" autocomplete="given-name" aria-label="Vorname"><button class="btn sm" data-gname="1">OK</button></div>`:''}
-  ${q}<div class="gchips">${nOpen?`<button class="gchip" data-gto="todo">${nOpen} ${nOpen===1?'Punkt':'Punkte'} offen</button>`:''}<button class="gchip" data-z="konto">Gleitzeit ${fh(saldo(c,istMap()))}</button><button class="gchip" data-dedit="${td}">Heute bearbeiten</button></div></div>`}
+  ${q}<div class="gchips">${nOpen?`<button class="gchip" data-gto="todo">${nOpen} ${nOpen===1?'Punkt':'Punkte'} offen</button>`:''}<button class="gchip" data-dedit="${td}">Heute bearbeiten</button><button class="gchip" data-nav="menu">☰ Alles</button></div></div>`}
 function pauseAnswer(a){const c=zc(),td=dstr(new Date()),r=run(),e=S.get('sa-'+td),isRun=r&&r.auto&&dstr(new Date(r.start))===td;
   if(a==='ja'){if(isRun)put({...r,pc:1});else if(e)put({...e,pc:1});toast('Danke – Pause ist eingetragen')}
   else if(a==='nein'){if(isRun)put({...r,pm:0,ps:null,ap:2,pc:1});else if(e)put({...e,pause:0,pc:1,auto:false});const lv=isRun?liveH():e?shiftHours({...e,pause:0}):0;toast(lv>6?'Pause entfernt. Achtung: ab 6 h Arbeit sind 30 min Pause Pflicht.':'Pause entfernt')}
@@ -900,7 +919,7 @@ bkInfo();
 
 // ----- Klicks -----
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
-  if(t.dataset.v){document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b===t));document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='v-'+t.dataset.v);window.scrollTo(0,0)}
+  if(t.dataset.v){document.body.classList.toggle('on-start',t.dataset.v==='start');document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b===t));document.querySelectorAll('main section').forEach(s=>s.hidden=s.id!=='v-'+t.dataset.v);window.scrollTo(0,0)}
   else if(t.dataset.chk){const D=day(sel);saveDay({...D,chk:{...D.chk,[t.dataset.chk]:!D.chk[t.dataset.chk]},drv:D.drv??drv})}
   else if(t.dataset.wk){const D=day(sel);saveDay({...D,wk:{...D.wk,[t.dataset.wk]:!D.wk[t.dataset.wk]},drv:D.drv??drv})}
   else if(t.id==='allOk'){const D=day(sel),full=DAILY.every(([k])=>D.chk[k]),c={};DAILY.forEach(([k])=>c[k]=!full);saveDay({...D,chk:c,drv:D.drv??drv});if(!full)toast('Abfahrtskontrolle abgehakt')}
