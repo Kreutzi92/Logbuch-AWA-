@@ -257,6 +257,12 @@ body:not(.on-start) #greet{display:none}
 .gstat{border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px 6px;background:rgba(0,0,0,.25);color:#f2f2ee;display:grid;gap:1px;text-align:left;font:inherit;cursor:pointer;min-width:0}
 .gstat span{font-size:11px;color:#a8a8a0;white-space:nowrap}.gstat b{font:800 18px "Inter Tight",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;letter-spacing:-.02em}.gstat small{font-size:11px;color:#a8a8a0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gstat b.pos{color:#7cc46f}.gstat b.neg{color:#ff7a6b}.gstat b.y{color:var(--y)}
+
+.glines{display:grid;gap:6px;margin-top:8px}
+.gline{display:flex;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:8px 10px;background:rgba(0,0,0,.25);color:#f2f2ee;text-align:left;font:inherit;cursor:pointer;min-width:0}
+.gline>span{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:10px;background:rgba(245,184,0,.16);font-size:17px}.gline>span svg{width:22px;height:22px}
+.gline div{display:grid;min-width:0}.gline small{font-size:11px;color:#a8a8a0}.gline b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gline.due{border-color:rgba(255,122,107,.6)}.gline.due>span{background:rgba(255,122,107,.2)}.gline.due small{color:#ff7a6b}.gline.soon small{color:var(--y)}
 </style>
 </head>
 <body class="on-start">
@@ -644,6 +650,9 @@ function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeo
   D.hidden=true;if(k==='close')return;const td=dstr(new Date());
   if(k.startsWith('tab:')){document.querySelector(`.tab[data-v=${k.slice(4)}]`).click();return}
   if(k.startsWith('sec:')){document.querySelector('.tab[data-v=verlauf]').click();setTimeout(()=>{const el=$('#'+k.slice(4));if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},60);return}
+  if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
+    <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+    sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
   ({shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)$('#drawer').hidden=true});
 function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
@@ -686,13 +695,17 @@ function renderGreet(){const el=$('#greet');if(!el)return;const c=zc(),now=new D
   if(tgt&&c.ps&&nm>=tmin(c.ps)+c.sp)q=`<div class="gq"><b>Hast du heute deine Pause gemacht?</b><div class="note" style="margin:-4px 0 8px">Eingetragen sind ${tgt.kind==='run'?Math.round(pauseMs(tgt)/60000):tgt.pause} min ab ${esc(c.ps)}.</div><div class="gb"><button class="btn y" data-pq="ja">Ja</button><button class="btn ghost" data-pq="nein">Nein</button><button class="btn ghost" data-pq="anders">Andere Zeit</button></div></div>`;
   const nOpen=$('#todo')?$('#todo').querySelectorAll('.td').length:0;
   const I=istMap(),lv=liveH(),istT=(I[td]||0)+lv,sollT=sollD(td,c),mo=monday(td);let wi=lv,ws=0;for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
-  const sal=saldo(c,I)+(lv&&!I[td]?lv-sollT:0),left=tmin(c.se)-nm,runToday=r&&dstr(new Date(r.start))===td;
+  const sal=saldo(c,I)+(lv&&!I[td]&&lv>sollT?lv-sollT:0),left=tmin(c.se)-nm,runToday=r&&dstr(new Date(r.start))===td;
   const ende=runToday?(left>0?{b:esc(c.se),s:'noch '+hm(left/60)+' h'}:{b:'jetzt',s:'Schicht beenden'}):tdS.length?{b:esc(tdS[tdS.length-1].end),s:'erledigt'}:sollT?{b:esc(c.se),s:'geplant'}:{b:'frei',s:'heute'};
   el.innerHTML=`<div class="greet"><h3>${hi}${nmn?', '+esc(nmn):''}! 👋</h3><p class="gsum">Hier ist dein Tag im Kurzüberblick:</p>
   <div class="gstats"><button class="gstat" data-dedit="${td}"><span>Heute</span><b class="${runToday?'y':''}">${hm(istT)}</b><small>${sollT?'von '+hm(sollT):'kein Soll'}</small></button>
   <button class="gstat" data-z="konto"><span>Woche</span><b>${hm(wi)}</b><small>von ${hm(ws)}</small></button>
   <button class="gstat" data-z="konto"><span>Gleitzeit</span><b class="${sal<-0.004?'neg':'pos'}">${fh(sal)}</b><small>Konto</small></button>
   <button class="gstat" data-gto="shiftCard"><span>Feierabend</span><b>${ende.b}</b><small>${ende.s}</small></button></div>
+  ${(()=>{const M=machines(),gm=(runToday&&r.m&&S.get(r.m))||curM();if(!gm)return`<div class="glines"><button class="gline" id="addM"><span>🚜</span><div><small>Heute auf</small><b>Noch kein Gerät – jetzt anlegen</b></div></button></div>`;
+    const T=(gm.tasks||DEFAULT_TASKS).map(t=>({t,st:taskState(t,gm.id)})).sort((a,b)=>b.st.p-a.st.p),nx=T[0];
+    return`<div class="glines"><button class="gline" data-nav="sit"><span>${icon(gm)}</span><div><small>Heute auf · antippen zum Wechseln</small><b>${esc(gm.name)}${gm.model?' · '+esc(gm.model):''}</b></div></button>
+    ${nx?`<button class="gline${nx.st.due?' due':nx.st.soon?' soon':''}" ${nx.st.due?`data-todo="done" data-t="${esc(nx.t.id)}" data-m="${esc(gm.id)}"`:'data-nav="tab:wartung"'}><span>🔧</span><div><small>${nx.st.due?'Wartung fällig':nx.st.soon?'Wartung bald fällig':'Nächste Wartung'}</small><b>${esc(nx.t.name)}</b></div></button>`:''}</div>`})()}
   <p>${sub}</p>
   ${!c.name?`<div class="gname"><input id="gName" placeholder="Wie heißt du?" autocomplete="given-name" aria-label="Vorname"><button class="btn sm" data-gname="1">OK</button></div>`:''}
   ${q}<div class="gchips">${nOpen?`<button class="gchip" data-gto="todo">${nOpen} ${nOpen===1?'Punkt':'Punkte'} offen</button>`:''}<button class="gchip" data-dedit="${td}">Heute bearbeiten</button><button class="gchip" data-nav="menu">☰ Alles</button></div></div>`}
