@@ -268,7 +268,7 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 .shx{position:sticky;top:-10px;float:right;margin:-14px -6px 0 10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--stroke);background:var(--glass2);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);font-size:15px;font-weight:700;z-index:5;cursor:pointer}
 @keyframes vin{from{opacity:.3;transform:translateX(var(--vx,0))}to{opacity:1;transform:none}}main section.vin{animation:vin .22s ease-out}
 /* Menü */
-body.locked{position:fixed;left:0;right:0;overflow:hidden}
+body.scrlk{position:fixed;left:0;right:0;overflow:hidden}
 .dr,.sheet{overscroll-behavior:contain}
 
 #drawer{position:fixed;inset:0;z-index:45;display:grid;grid-template-columns:min(84vw,330px) 1fr}#drawer[hidden]{display:none}
@@ -881,7 +881,7 @@ function eintrittForm(){const c=zc();
   const f=sheet.querySelector('form'),h=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#eiHint').textContent=!e?'':e>dstr(new Date())?'Liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({...zc(),eintritt:e},y)} Tage`:'')};f.eintritt.addEventListener('input',h);h()}
 // Hintergrund sperren, solange Menü oder Fenster offen ist (iOS braucht position:fixed)
 (()=>{let y=0,on=false;const upd=window.lockUpd=()=>{const want=!$('#drawer').hidden||!$('#ov').hidden;if(want===on)return;on=want;const B=document.body;
-    if(on){y=window.scrollY;B.style.top=-y+'px';B.classList.add('locked')}else{B.classList.remove('locked');B.style.top='';window.scrollTo(0,y)}};
+    if(on){y=window.scrollY;B.style.top=-y+'px';B.classList.add('scrlk')}else{B.classList.remove('scrlk');B.style.top='';window.scrollTo(0,y)}};
   const mo=new MutationObserver(upd);mo.observe($('#drawer'),{attributes:true,attributeFilter:['hidden']});mo.observe($('#ov'),{attributes:true,attributeFilter:['hidden']});
   $('#drawer .drbg').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   $('#ov').addEventListener('touchmove',e=>{if(e.target===$('#ov'))e.preventDefault()},{passive:false})})();
