@@ -268,6 +268,9 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 .shx{position:sticky;top:-10px;float:right;margin:-14px -6px 0 10px;width:38px;height:38px;border-radius:50%;border:1px solid var(--stroke);background:var(--glass2);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);font-size:15px;font-weight:700;z-index:5;cursor:pointer}
 @keyframes vin{from{opacity:.3;transform:translateX(var(--vx,0))}to{opacity:1;transform:none}}main section.vin{animation:vin .22s ease-out}
 /* Menü */
+body.locked{position:fixed;left:0;right:0;overflow:hidden}
+.dr,.sheet{overscroll-behavior:contain}
+
 #drawer{position:fixed;inset:0;z-index:45;display:grid;grid-template-columns:min(84vw,330px) 1fr}#drawer[hidden]{display:none}
 .dr{background:light-dark(rgba(246,249,247,.94),rgba(12,25,19,.92));backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);overflow:auto;padding:max(18px,env(safe-area-inset-top)) 12px max(24px,env(safe-area-inset-bottom));border-right:1px solid var(--stroke);animation:drin .24s ease-out;box-shadow:20px 0 60px rgba(0,0,0,.35)}
 @keyframes drin{from{transform:translateX(-100%)}to{transform:none}}
@@ -873,6 +876,12 @@ function eintrittForm(){const c=zc();
   <p class="note">Wird für das Zeitkonto (vorher kein Soll), den anteiligen Urlaub im Eintrittsjahr und die Betriebszugehörigkeit genutzt.</p>${btns('Speichern')}</form>`,d=>{
     const z=S.get('zeit')||{id:'zeit',kind:'zcfg'},e=d.eintritt||'';const n={...z,eintritt:e,ts:Date.now()};if(e&&n.start&&n.start<e)n.start=e;put(n,true);render();toast(e?'Im Betrieb seit '+pdate(e).toLocaleDateString('de-DE'):'Eintrittsdatum entfernt')});
   const f=sheet.querySelector('form'),h=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#eiHint').textContent=!e?'':e>dstr(new Date())?'Liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({...zc(),eintritt:e},y)} Tage`:'')};f.eintritt.addEventListener('input',h);h()}
+// Hintergrund sperren, solange Menü oder Fenster offen ist (iOS braucht position:fixed)
+(()=>{let y=0,on=false;const upd=window.lockUpd=()=>{const want=!$('#drawer').hidden||!$('#ov').hidden;if(want===on)return;on=want;const B=document.body;
+    if(on){y=window.scrollY;B.style.top=-y+'px';B.classList.add('locked')}else{B.classList.remove('locked');B.style.top='';window.scrollTo(0,y)}};
+  const mo=new MutationObserver(upd);mo.observe($('#drawer'),{attributes:true,attributeFilter:['hidden']});mo.observe($('#ov'),{attributes:true,attributeFilter:['hidden']});
+  $('#drawer .drbg').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+  $('#ov').addEventListener('touchmove',e=>{if(e.target===$('#ov'))e.preventDefault()},{passive:false})})();
 // Menü: wischen zum Öffnen/Schließen, Tipp daneben schließt
 function drClose(){const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');if(D.hidden)return;
   N.style.animation='none';N.style.transition='transform .2s ease-in';N.style.transform='translateX(-105%)';B.style.opacity='0';
@@ -1027,7 +1036,7 @@ function showView(v,dir){const prev=curV;curV=v;const main=MAINV.includes(v)?v:'
   document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===main));
   document.querySelectorAll('main section').forEach(s=>{s.hidden=s.id!=='v-'+v;s.classList.remove('vin')});
   const sec=$('#v-'+v);if(sec&&prev!==v){if(dir==null)dir=MAINV.indexOf(v)>=MAINV.indexOf(prev)?1:-1;sec.style.setProperty('--vx',(dir>0?28:-28)+'px');void sec.offsetWidth;sec.classList.add('vin')}
-  window.scrollTo(0,0);renderHub()}
+  if(window.lockUpd)lockUpd();window.scrollTo(0,0);renderHub()}
 const WDS=['So','Mo','Di','Mi','Do','Fr','Sa'];
 const dtile=o=>`<button type="button" class="dt${o.cls?' '+o.cls:''}${o.val==null&&!o.body?' slim':''}" ${o.attr||''}><span class="k">${o.k}<i>${o.i||'›'}</i></span>${o.val!=null?`<span class="val ${o.vc||''}">${o.val}</span>`:''}${o.body||''}${o.sub?`<span class="sub">${o.sub}</span>`:''}</button>`;
 function mStats(m){const td=dstr(new Date()),D=day(td,m.id),T=m.tasks||DEFAULT_TASKS,st=T.map(t=>({t,s:taskState(t,m.id)}));
