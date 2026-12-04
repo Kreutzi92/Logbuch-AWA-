@@ -678,10 +678,70 @@ function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);i
 const RTYP=['Arbeit','Frei','Gleittag','Urlaub','Krank','Sonstiges','–'];
 const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null},{code:'FA',typ:'Gleittag',m:null}]}};
 const planOn=d=>S.get('pl-'+d);
+// --- Auswertung auf dem Handy: Farben der Zellen in deiner Zeile, ohne Server, ohne Kosten ---
+function rgbCls(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),v=mx/255,s=mx?(mx-mn)/mx:0;let h=0;
+  if(mx!==mn){h=mx===r?60*((g-b)/(mx-mn)):mx===g?60*(2+(b-r)/(mx-mn)):60*(4+(r-g)/(mx-mn));if(h<0)h+=360}
+  if(v<.35)return'dunkel';if(s<.14)return v>.82?'keine':'grau';
+  if(h<16||h>=340)return'rot';if(h<70)return s>.45?'orange':'gelb';if(h<170)return'grün';
+  if(h<265)return s>.6?'hellblau':'blau';return'andere'}
+function loadImg(file,max=1800){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);res(cv)};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
+// Zwei Tipps: Mitte deines Montag-Felds und deines Sonntag-Felds. Dazwischen liegen 5 Tage in gleichen Schritten;
+// geht auch bei schiefen oder unscharfen Fotos, weil nur Farbflächen gelesen werden, keine Linien.
+function rosterCells(cv,a,b){const w=cv.width,h=cv.height,ctx=cv.getContext('2d'),D=ctx.getImageData(0,0,w,h).data;
+  const cl=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return rgbCls(D[i],D[i+1],D[i+2])};
+  const lu=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return .299*D[i]+.587*D[i+1]+.114*D[i+2]};
+  const dx=(b.x-a.x)/6,dy=(b.y-a.y)/6,step=Math.hypot(dx,dy);if(step<8)return{err:'Die zwei Tipps liegen zu dicht beieinander. Tipp auf Montag und dann auf Sonntag.'};
+  if(Math.abs(dy)>Math.abs(dx)*.3)return{err:'Montag und Sonntag liegen nicht in einer Zeile. Tipp bitte beide in deiner Zeile an.'};
+  // Zeilenhöhe: vom Montag-Feld nach oben/unten, bis die Farbe wechselt
+  const c0=cl(a.x,a.y);let up=0,dn=0;const cap=step*.6;
+  if(c0!=='keine'&&c0!=='grau'&&c0!=='dunkel'){const ref=lu(a.x,a.y),same=y=>[-.3,-.15,0,.15,.3].filter(o=>cl(a.x+o*step,y)===c0&&lu(a.x+o*step,y)>ref-22).length>=3;
+    while(up<cap&&same(a.y-up-1))up++;while(dn<cap&&same(a.y+dn+1))dn++}
+  let rh=up+dn+1;if(rh<step*.1||rh>=cap*2-2)rh=step*.25;
+  const cells=[];for(let i=0;i<7;i++){const cx=a.x+dx*i,cy=a.y+dy*i,cnt={},rx=step*.28,ry=rh*.28;
+    for(let y=cy-ry;y<=cy+ry;y+=Math.max(1,ry/6))for(let x=cx-rx;x<=cx+rx;x+=Math.max(1,rx/10)){const c=cl(x,y);if(c!=='dunkel')cnt[c]=(cnt[c]||0)+1}
+    let col=Object.entries(cnt).sort((p,q)=>q[1]-p[1]);col=col.length?(col[0][0]==='grau'&&col[1]&&col[1][1]>col[0][1]*.5?col[1][0]:col[0][0]):'keine';
+    const t=document.createElement('canvas'),th=40;t.width=Math.max(8,Math.round(step/rh*th));t.height=th;
+    t.getContext('2d').drawImage(cv,cx-step/2,cy-rh/2,step,rh,0,0,t.width,th);cells.push({cx,cy,w:step,h:rh,color:col==='grau'?'keine':col,thumb:t.toDataURL('image/png')})}
+  return{cells}}
+function rosterForm(){const R=rcfg(),td=dstr(new Date()),wd=pdate(td).getDay(),mo=monday(td),def=(wd===0||wd>=5)?addD(mo,7):mo;
+  const wk=[-7,0,7,14,21].map(o=>addD(mo,o));
+  openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
+  <p class="note">Fotografiere den Plan oder nimm einen Screenshot. Ausgewertet wird direkt auf deinem Handy – kostenlos, das Foto verlässt das Gerät nicht.</p>
+  <label>Welche Woche zeigt der Plan?<select name="wk">${wk.map(d=>`<option value="${d}"${d===def?' selected':''}>KW ${kw(d)} · ${pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}–${pdate(addD(d,6)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}${d===mo?' (diese Woche)':d===addD(mo,7)?' (nächste Woche)':''}</option>`).join('')}</select></label>
+  <label>Foto<input type="file" name="foto" accept="image/*" required></label>
+  <div class="note" id="rMsg" role="status"></div>
+  ${btns('Weiter')}
+  ${cloudOn&&me?'<div class="lnks" style="margin-top:6px"><button type="button" class="x" id="rKI">Stattdessen mit KI auswerten (braucht API-Schlüssel)</button></div>':''}</form>`,(d,f)=>{const file=f.foto.files[0];if(!file)return false;
+    loadImg(file).then(cv=>rosterPick(cv,d.wk)).catch(e=>{$('#rMsg').textContent=e.message});return false});
+  const k=$('#rKI');if(k)k.onclick=rosterFormKI}
+function rosterPick(cv,wk){let z=0,pts=[],res=null;const Z=[1,1.8,2.6,3.6];
+  openSheet(`<h2>Deine Zeile antippen</h2><form class="f"><p class="note" id="rStep"><b>1.</b> Vergrößere mit ＋ und tippe in <b>deiner</b> Zeile auf das Feld für <b>Montag</b>.</p>
+  <div id="rBox" style="overflow:auto;max-height:52vh;border-radius:16px;border:1px solid var(--stroke);background:#fff;-webkit-overflow-scrolling:touch"><canvas id="rCv" style="display:block;touch-action:pan-x pan-y"></canvas></div>
+  <div class="row"><button type="button" class="btn ghost" id="rZo">−</button><button type="button" class="btn ghost" id="rZi">＋</button><button type="button" class="btn ghost" id="rRe">Neu tippen</button></div>
+  <div class="note" id="rMsg" role="status"></div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn y" id="rOk" disabled>Weiter</button></div></form>`,()=>{if(res&&res.cells)rosterReview(rosterData(res,wk),rcfg());return false});
+  const c=$('#rCv'),box=$('#rBox'),x=c.getContext('2d');c.width=cv.width;c.height=cv.height;
+  const draw=()=>{x.drawImage(cv,0,0);const r=Math.max(6,cv.width/120);x.lineWidth=Math.max(2,cv.width/450);
+    if(res&&res.cells)res.cells.forEach((k,i)=>{x.strokeStyle='#ff2d55';x.strokeRect(k.cx-k.w/2+2,k.cy-k.h/2,k.w-4,k.h);x.fillStyle='#ff2d55';x.font=`bold ${Math.round(Math.max(12,k.h*.5))}px sans-serif`;x.fillText(['Mo','Di','Mi','Do','Fr','Sa','So'][i],k.cx-k.w/2+4,k.cy-k.h/2-4)});
+    pts.forEach(p=>{x.beginPath();x.arc(p.x,p.y,r,0,7);x.fillStyle='rgba(255,149,0,.85)';x.fill();x.strokeStyle='#fff';x.stroke()})};
+  const fit=()=>{const W=box.clientWidth||330;c.style.width=Math.round(W*Z[z])+'px'};
+  const zoom=d=>{const cx=(box.scrollLeft+box.clientWidth/2)/c.clientWidth,cy=(box.scrollTop+box.clientHeight/2)/c.clientHeight;z=Math.max(0,Math.min(Z.length-1,z+d));fit();box.scrollLeft=cx*c.clientWidth-box.clientWidth/2;box.scrollTop=cy*c.clientHeight-box.clientHeight/2};
+  const step=$('#rStep'),m=$('#rMsg'),ok=$('#rOk'),reset=()=>{pts=[];res=null;ok.disabled=true;m.textContent='';step.innerHTML='<b>1.</b> Tippe in <b>deiner</b> Zeile auf das Feld für <b>Montag</b>.';draw()};
+  $('#rZi').onclick=()=>zoom(1);$('#rZo').onclick=()=>zoom(-1);$('#rRe').onclick=reset;
+  c.addEventListener('click',e=>{const r=c.getBoundingClientRect(),k=cv.width/r.width,p={x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k};
+    if(pts.length>=2)reset();pts.push(p);
+    if(pts.length===1){step.innerHTML='<b>2.</b> Jetzt in derselben Zeile auf <b>Sonntag</b> tippen.';draw();return}
+    res=rosterCells(cv,pts[0],pts[1]);draw();if(res.err){m.textContent=res.err;ok.disabled=true;pts=[pts[0]];return}
+    step.innerHTML='Passt das? Die roten Kästen sollten auf deinen 7 Tagen liegen.';m.textContent=res.cells.map((k,i)=>['Mo','Di','Mi','Do','Fr','Sa','So'][i]+': '+k.color).join(' · ');ok.disabled=false});
+  draw();setTimeout(()=>{z=1;fit()},30)}
+function rosterData(res,wk){return{person:'',period:'KW '+kw(wk),notes:'',
+  days:res.cells.map((k,i)=>({date:addD(wk,i),code:'',color:k.color,free:k.color==='grün',note:'',thumb:k.thumb,local:1}))}}
 function shrinkImg(file,max=2000){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
   im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.85).split(',')[1])};
   im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
-function rosterForm(){const R=rcfg(),c=zc();
+function rosterFormKI(){const R=rcfg(),c=zc();
   if(!cloudOn||!me){openSheet(`<h2>Dienstplan einlesen</h2><form class="f"><p>Für das Auslesen per Foto brauchst du ein Konto. Das Foto wird auf dem Server ausgewertet, nicht auf dem Handy.</p><p class="note">Sobald die Konten eingerichtet sind und du angemeldet bist, geht es hier los.</p><div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});return}
   openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
   <p class="note">Fotografiere den Dienstplan oder wähle ein Foto aus. Du prüfst danach jeden Tag, bevor etwas übernommen wird.</p>
@@ -707,28 +767,34 @@ async function rosterRun(d,f){const msg=$('#rMsg'),btn=f.querySelector('[type=su
 function rosterSuggest(x,R,td){const code=String(x.code||'').trim(),hit=R.codes.find(k=>k.code.toLowerCase()===code.toLowerCase());
   if(pdate(x.date).getDay()===0)return{t:'–'};
   if(x.color==='grün')return{t:'Frei'};if(x.color==='rot')return{t:'–',ask:'Rot – bitte auswählen (Urlaub, Krank …)'};
-  if(hit)return{t:hit.typ,m:hit.m};if(!code)return{t:'–'};return{t:'–',ask:'Kürzel unbekannt – bitte auswählen'}}
+  if(hit)return{t:hit.typ,m:hit.m};
+  if(x.local){const cm=(R.cmap||{})[x.color];if(cm)return{t:cm.typ,m:cm.m};
+    if(x.color==='blau'){const a=R.codes.find(k=>k.typ==='Arbeit');return{t:'Arbeit',m:a?a.m:null}}
+    if(x.color==='hellblau')return{t:'Gleittag'};if(x.color==='keine'||x.color==='orange')return{t:'–'};
+    return{t:'–',ask:'Farbe unbekannt – bitte auswählen'}}
+  if(!code)return{t:'–'};return{t:'–',ask:'Kürzel unbekannt – bitte auswählen'}}
 function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
   const days=(data.days||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
   const rows=days.map((x,i)=>{const s=rosterSuggest(x,R,td),past=x.date<td,t=past?'–':s.t,a=absOn(x.date);
-    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
+    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">${x.thumb?`<img src="${x.thumb}" alt="" style="height:30px;max-width:110px;border-radius:6px;vertical-align:middle;margin:4px 6px 2px 0">${esc(x.color==='keine'?'leer':x.color)}`:`Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}`}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
     <div class="v" style="display:grid;gap:6px;min-width:150px"><select class="rrT" aria-label="Übernehmen als">${RTYP.map(o=>`<option${o===t?' selected':''} value="${o}">${o==='–'?'nicht ändern':o}</option>`).join('')}</select>
     <select class="rrM" aria-label="Gerät"${t==='Arbeit'?'':' hidden'}><option value="">– Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${(s.m||'')===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div></div>`}).join('');
-  openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${esc(data.person||R.name)}${data.period?' · '+esc(data.period):''} · ${days.length} Tage erkannt. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
+  openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${[data.person||R.name,data.period,days.length+' Tage erkannt'].filter(Boolean).map(esc).join(' · ')}. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
   ${data.notes?`<div class="warn" style="font-weight:500">${esc(data.notes)}</div>`:''}
   <div class="card list" style="margin:0">${rows||'<div class="empty">Keine Tage erkannt.</div>'}</div>
-  <label class="cb"><input type="checkbox" name="learn" checked> Neue Kürzel merken</label>
+  <label class="cb"><input type="checkbox" name="learn" checked> ${days.some(x=>x.local)?'Farben merken':'Neue Kürzel merken'}</label>
   ${btns('Übernehmen')}</form>`,(d,f)=>{rosterApply(f,days,R,!!d.learn)});
   sheet.querySelectorAll('.rrT').forEach(s=>s.addEventListener('change',()=>{s.nextElementSibling.hidden=s.value!=='Arbeit'}))}
-function rosterApply(f,days,R,learn){const by=Object.fromEntries(days.map(x=>[x.date,x])),codes=[...R.codes];let n=0;const td=dstr(new Date()),wk={};
+function rosterApply(f,days,R,learn){const by=Object.fromEntries(days.map(x=>[x.date,x])),codes=[...R.codes],cmap={...(R.cmap||{})};let n=0;const td=dstr(new Date()),wk={};
   for(const el of f.querySelectorAll('.rr')){const d=el.dataset.d,t=el.querySelector('.rrT').value,m=el.querySelector('.rrM').value||null,x=by[d],a=absOn(d);if(t==='–')continue;
+    if(learn&&x&&x.local&&!['grün','rot','keine','orange'].includes(x.color)&&pdate(d).getDay()!==0)cmap[x.color]={typ:t,m:t==='Arbeit'?m:null};
     if(learn&&x&&x.code&&x.color!=='grün'&&x.color!=='rot'&&!codes.some(k=>k.code.toLowerCase()===x.code.trim().toLowerCase()))codes.push({code:x.code.trim(),typ:t,m:t==='Arbeit'?m:null});
     if(t==='Arbeit'){if(a&&a.typ==='Frei')del('a-'+d);put({id:'pl-'+d,kind:'plan',date:d,m,ts:Date.now()},true);if(m&&d===td){const r=run();if(r&&!r.m)put({...r,m},true);setCur(m)}}
     else{if(a&&a.typ!==t)del('a-'+d);put({id:'a-'+d,kind:'abs',date:d,typ:t,half:false,ts:Date.now()},true);del('pl-'+d);
       if(t==='Frei'){const mo=monday(d);if(!wk[mo]){wk[mo]=1;put({id:'fw-'+mo,kind:'fwk',day:d,ts:Date.now()},true)}}
       const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d)del('run');const sa=S.get('sa-'+d);if(sa&&sa.auto)del('sa-'+d)}
     n++}
-  if(learn)put({...R,codes,ts:Date.now()},true);
+  if(learn)put({...R,codes,cmap,ts:Date.now()},true);
   for(const x of days){const mo=monday(x.date);if(!wk[mo]&&zc().mod6&&days.filter(y=>monday(y.date)===mo).length>=5&&!S.get('fw-'+mo)){put({id:'fw-'+mo,kind:'fwk',day:null,ts:Date.now()},true);wk[mo]=1}}
   render();toast(n?`${n} ${n===1?'Tag':'Tage'} aus dem Dienstplan übernommen`:'Nichts geändert')}
 function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(`<h2>Freier Tag ${mo===monday(td)?'diese':'nächste'} Woche</h2><form class="f"><p class="note">KW ${kw(mo)} · ${pdate(mo).toLocaleDateString('de-DE')} bis ${pdate(addD(mo,5)).toLocaleDateString('de-DE')}. An deinem freien Tag startet keine Schicht und es kommt keine Push-Mitteilung.</p>
