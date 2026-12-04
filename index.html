@@ -627,9 +627,10 @@ function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=
 const HC={};function hol(y){if(HC[y])return HC[y];const o=easter(y);return HC[y]={[`${y}-01-01`]:'Neujahr',[addD(o,-2)]:'Karfreitag',[addD(o,1)]:'Ostermontag',[`${y}-05-01`]:'Tag der Arbeit',[addD(o,39)]:'Christi Himmelfahrt',[addD(o,50)]:'Pfingstmontag',[addD(o,60)]:'Fronleichnam',[`${y}-10-03`]:'Tag der Deutschen Einheit',[`${y}-11-01`]:'Allerheiligen',[`${y}-12-25`]:'1. Weihnachtstag',[`${y}-12-26`]:'2. Weihnachtstag'}}
 const holName=(d,c)=>c.fs==='NRW'?hol(+d.slice(0,4))[d]||null:null;
 const isWork=(d,c)=>c.days.includes(pdate(d).getDay())&&!holName(d,c);
-const sollD=(d,c)=>!(c.eintritt&&d<c.eintritt)&&isWork(d,c)&&!(absOn(d)&&absOn(d).typ==='Frei')?perDay(c):0;
+const FREI=t=>t==='Frei'||t==='Sonntag';
+const sollD=(d,c)=>!(c.eintritt&&d<c.eintritt)&&isWork(d,c)&&!(absOn(d)&&FREI(absOn(d).typ))?perDay(c):0;
 const absOn=d=>S.get('a-'+d);
-const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag'||a.typ==='Frei')return 0;return perDay(c)*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
+const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag'||FREI(a.typ))return 0;return perDay(c)*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
 function istMap(){const M={};for(const e of all('shift'))M[e.date]=(M[e.date]||0)+shiftHours(e);return M}
 const fh=h=>{const m=Math.round(Math.abs(h)*60);return (h<-0.004?'−':'+')+Math.floor(m/60)+':'+pad(m%60)};
 const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
@@ -642,7 +643,7 @@ function saldo(c,I){let s=c.s0||0;const td=dstr(new Date()),zs=zStart(c);for(let
 function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,ul:ulYear(c,y),rest:ulYear(c,y)+(c.rest||0)-t-pl}}
 // TVöD § 26: im Eintrittsjahr 1/12 je vollem Monat, ab halbem Tag aufrunden
 function ulYear(c,y){const e=c.eintritt;if(!e||e.slice(0,4)!==y)return c.ul;if(e.slice(0,4)>y)return 0;const m=+e.slice(5,7),full=e.slice(8)==='01'?13-m:12-m,v=c.ul*full/12;return v%1>=.5?Math.ceil(v):Math.floor(v)}
-const ABK={Urlaub:'Urlaub',Krank:'Krank',Gleittag:'Gleit',Feiertag:'Feiert.',Sonstiges:'Sonst.',Frei:'Frei'};
+const ABK={Urlaub:'Urlaub',Krank:'Krank',Gleittag:'Gleit',Feiertag:'Feiert.',Sonstiges:'Sonst.',Frei:'Frei',Sonntag:'So.'};
 const liveH=()=>{const r=run();return r&&dstr(new Date(r.start))===dstr(new Date())?Math.max(0,(Date.now()-r.start-pauseMs(r))/36e5):0};
 function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),lv=liveH();let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
   document.body.classList.toggle('mod6',!!c.mod6);
@@ -650,7 +651,7 @@ function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),
   const sal=saldo(c,I),u=urlaub(c),n=c.mod6||c.days.includes(6)?6:5,WS=['Mo','Di','Mi','Do','Fr','Sa','So'];
   let cells='';for(let i=0;i<n;i++){const d=addD(mo,i),rr=dayRow(d,c,I),a=absOn(d),h=holName(d,c),fut=d>td,isT=d===td,run_=isT&&lv>0,sd=sollD(d,c);
     const val=a?ABK[a.typ]||a.typ:h?'Feiert.':run_?hm(rr.ist+lv):rr.ist?hm(rr.ist):fut?(sd?hm(sd):'–'):(sd?'0:00':'–');
-    const bar=run_?'run':!fut&&(rr.ist||sd)&&!(a&&a.typ==='Frei')?(rr.diff<-0.004&&!isT?'neg':'ok'):'';
+    const bar=run_?'run':!fut&&(rr.ist||sd)&&!(a&&FREI(a.typ))?(rr.diff<-0.004&&!isT?'neg':'ok'):'';
     cells+=`<button class="wcell${isT?' t':''}${a||h||!sd&&!rr.ist?' off':''}${fut?' fut':''}" data-dedit="${d}"><small>${WS[i]}</small><small>${pdate(d).getDate()}.</small><b>${esc(val)}</b><i class="${bar}"></i></button>`}
   $('#zeitCard').innerHTML=`<div class="wstrip" style="--n:${n}">${cells}</div>
   ${c.eintritt&&tenure(c.eintritt)?`<p class="note">Im Betrieb seit ${pdate(c.eintritt).toLocaleDateString('de-DE')} · ${tenure(c.eintritt)}</p>`:''}
@@ -728,7 +729,7 @@ function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);i
     const r=run();if(r&&r.auto&&dstr(new Date(r.start))===dayStr)del('run');const sa=S.get('sa-'+dayStr);if(sa&&sa.auto)del('sa-'+dayStr)}
   put({id:'fw-'+mo,kind:'fwk',day:dayStr||null,ts:Date.now()})}
 // ----- Dienstplan per Foto -----
-const RTYP=['Arbeit','Frei','Gleittag','Urlaub','Krank','Sonstiges','–'];
+const RTYP=['Arbeit','Frei','Sonntag','Gleittag','Urlaub','Krank','Sonstiges','–'];
 const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null},{code:'FA',typ:'Gleittag',m:null}]}};
 const planOn=d=>S.get('pl-'+d);
 // --- Auswertung auf dem Handy: Farben der Zellen in deiner Zeile, ohne Server, ohne Kosten ---
@@ -818,12 +819,12 @@ async function rosterRun(d,f){const msg=$('#rMsg'),btn=f.querySelector('[type=su
     rosterReview(data,R)}
   catch(e){msg.textContent=e.message||'Auswertung fehlgeschlagen.';btn.disabled=false;btn.textContent='Foto auswerten'}}
 function rosterSuggest(x,R,td){const code=String(x.code||'').trim(),hit=R.codes.find(k=>k.code.toLowerCase()===code.toLowerCase());
-  if(pdate(x.date).getDay()===0)return{t:'–'};
+  if(/orange/i.test(String(x.color||''))||pdate(x.date).getDay()===0&&!code&&(!x.local||x.color==='keine'))return{t:'Sonntag'};
   if(x.color==='grün')return{t:'Frei'};if(x.color==='rot')return{t:'–',ask:'Rot – bitte auswählen (Urlaub, Krank …)'};
   if(hit)return{t:hit.typ,m:hit.m};
   if(x.local){const cm=(R.cmap||{})[x.color];if(cm)return{t:cm.typ,m:cm.m};
     if(x.color==='blau'){const a=R.codes.find(k=>k.typ==='Arbeit');return{t:'Arbeit',m:a?a.m:null}}
-    if(x.color==='hellblau')return{t:'Gleittag'};if(x.color==='keine'||x.color==='orange')return{t:'–'};
+    if(x.color==='hellblau')return{t:'Gleittag'};if(x.color==='keine')return{t:'–'};
     return{t:'–',ask:'Farbe unbekannt – bitte auswählen'}}
   if(!code)return{t:'–'};return{t:'–',ask:'Kürzel unbekannt – bitte auswählen'}}
 function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
@@ -910,7 +911,8 @@ $('#drawer .drbg').addEventListener('click',drClose);
     if(open){N.style.transform='translateX(0)';B.style.opacity='1';setTimeout(()=>{N.style.cssText='';B.style.cssText='';N.style.animation='none'},210)}
     else{N.style.transform='translateX(-105%)';B.style.opacity='0';setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}};
   document.addEventListener('touchend',end);document.addEventListener('touchcancel',end)})();
-function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
+function migSun(){if(S.get('mig-sun'))return;for(const a of all('abs'))if(a.typ==='Sonstiges'&&pdate(a.date).getDay()===0)put({...a,typ:'Sonntag',ts:Date.now()},true);put({id:'mig-sun',kind:'mig',ts:Date.now()},true)}
+function maybeSetup(){migSun();if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
 // ----- Automatische Schicht -----
 function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
   let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
@@ -1070,9 +1072,9 @@ function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=i
     </div>`}}
   const sal=saldo(c,I),u=urlaub(c),mo=monday(td);let wi=0,ws=0;for(let i=0;i<7;i++){const r=dayRow(addD(mo,i),c,I);wi+=r.ist+r.cr;ws+=sollD(addD(mo,i),c)}
   const ym=td.slice(0,7),zs=zStart(c);let mi=0,mdf=0;for(let d=ym+'-01';d<=td;d=addD(d,1)){if(!kIn(d,zs,I))continue;const r=dayRow(d,c,I);mi+=r.ist;mdf+=r.diff}
-  const up=all('abs').filter(a=>a.date>=td&&a.typ!=='Frei').sort((a,b)=>a.date.localeCompare(b.date)),nx=up[0];
+  const up=all('abs').filter(a=>a.date>=td&&!FREI(a.typ)).sort((a,b)=>a.date.localeCompare(b.date)),nx=up[0];
   const p7=[...Array(7)].map((_,i)=>{const d=addD(td,i),a=absOn(d),pl=planOn(d),h=holName(d,c),sd=sollD(d,c);
-    const[cl,t]=a?(a.typ==='Frei'?['f','frei']:['a',ABK[a.typ]||a.typ]):h?['f','Feiert.']:pl||sd?['w',pl&&pl.m&&S.get(pl.m)?S.get(pl.m).name:'Arbeit']:['f','frei'];
+    const[cl,t]=a?(FREI(a.typ)?['f',a.typ==='Sonntag'?'So.':'frei']:['a',ABK[a.typ]||a.typ]):h?['f','Feiert.']:pl||sd?['w',pl&&pl.m&&S.get(pl.m)?S.get(pl.m).name:'Arbeit']:['f','frei'];
     return`<span class="${cl}">${WDS[pdate(d).getDay()]}<b>${esc(String(t))}</b></span>`}).join('');
   const zd=$('#zDash');if(zd){const fw=c.mod6?freeOf(mo):undefined;
     zd.innerHTML=[dtile({attr:'data-hub="konto"',k:'Zeitkonto',i:'±',val:fh(sal),vc:sal<-0.004?'neg':'pos',sub:'Gleitzeit gesamt · Details'}),
@@ -1093,7 +1095,7 @@ function fuelView(){const m=curM();if(!m)return machForm();const s=mStats(m),fu=
   openSheet(`<h2>Tanken · ${esc(m.name)}</h2><form class="f"><div class="zs"><div><span>Zuletzt</span><b>${s.last?f1(s.last.liter)+' l':'–'}</b></div><div><span>Ø l/Bst.</span><b>${s.avg!=null?f1(s.avg):'–'}</b></div><div><span>Tankungen</span><b>${s.cnt}</b></div></div>
   <div class="card list" style="margin:0">${fu.slice(0,30).map(e=>`<div class="it"><div>${esc(fde(e.date))} ${esc(e.time||'')}<div class="s">${e.bst!=null?'bei '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}</div></div>`).join('')||'<div class="empty">Noch nicht getankt.</div>'}</div>
   <div class="row"><button type="button" class="btn y" id="fvAdd">⛽ Tanken eintragen</button></div></form>`,()=>{});$('#fvAdd').onclick=fuelForm}
-function absView(){const c=zc(),u=urlaub(c),td=dstr(new Date()),y=td.slice(0,4),L=all('abs').filter(a=>a.date>=y+'-01-01'&&a.typ!=='Frei').sort((a,b)=>a.date.localeCompare(b.date));
+function absView(){const c=zc(),u=urlaub(c),td=dstr(new Date()),y=td.slice(0,4),L=all('abs').filter(a=>a.date>=y+'-01-01'&&!FREI(a.typ)).sort((a,b)=>a.date.localeCompare(b.date));
   const fut=L.filter(a=>a.date>=td),past=L.filter(a=>a.date<td).reverse().slice(0,15);
   const row=a=>`<div class="it"><div>${esc(fde(a.date))}<div class="s">${esc(a.typ)}${a.half?' · halber Tag':''}</div></div><div class="v"><button type="button" class="x" data-avdel="${esc(a.date)}">entfernen</button></div></div>`;
   openSheet(`<h2>Urlaub & Abwesenheit</h2><form class="f"><div class="zs"><div><span>Anspruch ${y}</span><b>${f1(u.ul+(c.rest||0))}</b></div><div><span>Genommen</span><b>${f1(u.t)}</b></div><div><span>Noch frei</span><b class="pos">${f1(u.rest)}</b></div></div>
