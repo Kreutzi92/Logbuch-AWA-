@@ -8,7 +8,7 @@ const URL_ = Deno.env.get("SUPABASE_URL")!;
 const SRK = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const CRON = Deno.env.get("CRON_SECRET") ?? "";
 webpush.setVapidDetails(
-  Deno.env.get("VAPID_SUBJECT") ?? "https://kreutzi92.github.io/schichtwerk/",
+  Deno.env.get("VAPID_SUBJECT") ?? "https://kreutzi92.github.io/Schichtwerk/",
   Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
 const admin = createClient(URL_, SRK, { auth: { persistSession: false } });
 const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info" };
