@@ -1028,16 +1028,26 @@ function fuelForm(){if(!curM())return machForm();setTimeout(()=>sheet.querySelec
   <label>Notiz<input name="note" placeholder="optional"></label>${btns('Speichern')}</form>`,
   d=>{const l=num(d.liter);if(l==null){toast('Bitte Liter HVO angeben');return false}put({id:nid(),kind:'fuel',m:curM().id,date:d.date,time:d.time,liter:l,adblue:num(d.adblue),bst:num(d.bst),note:d.note.trim()});toast('Tanken gespeichert')})}
 
+// Überstunden einer Schicht: Tages-Ist (mit dieser Schicht) minus Soll des Tages
+function shiftOT(e){const c=zc(),I=istMap();if(e.id&&S.get(e.id)){const o=S.get(e.id);I[o.date]=(I[o.date]||0)-shiftHours(o)}
+  I[e.date]=(I[e.date]||0)+shiftHours(e);const r=dayRow(e.date,c,I);return{h:shiftHours(e),soll:r.soll,diff:r.diff,pre:!!c.start&&e.date<c.start,zs:c.start,a:r.a,hol:r.h}}
+const otTxt=o=>Math.abs(o.diff)<.004?'genau im Soll':o.diff>0?fh(o.diff)+' Überstunden':fh(o.diff)+' Minusstunden';
 function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre&&!p.add?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
   <div class="g2"><label>Gerät<select name="m"><option value="">– ohne Gerät –</option>${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
   <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
   <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
   <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
+  <div class="zs" id="shOT"></div><div class="note" id="shOTn" style="margin-top:-6px"></div>
   <label>Notiz<input name="note" placeholder="optional" value="${esc(p.note&&p.note!=='automatisch'?p.note:'')}"></label>${btns('Schicht speichern')}</form>`,
   d=>{const e={id:p.id||nid(),kind:'shift',pc:1,m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
     if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
     {const need=arbzgPause(shiftHours(e));if(e.pause<need)toast('Hinweis: Laut Arbeitszeitgesetz mind. '+need+' min Pause')}
-    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}if(pre&&!p.id&&!p.add)del('run');toast(`Schicht gespeichert: ${f1(shiftHours(e))} h`)});
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}const o=shiftOT(e);if(pre&&!p.id&&!p.add)del('run');toast(`Schicht gespeichert: ${hm(o.h)} h${o.pre?'':' · '+otTxt(o)}`)});
+  {const F=sheet.querySelector('form'),upd=()=>{const el=F.elements,st=el.namedItem('start').value,en=el.namedItem('end').value,dt=el.namedItem('date').value;const box=$('#shOT'),nt=$('#shOTn');
+      if(!st||!en||!dt){box.innerHTML='';nt.textContent='';return}const o=shiftOT({id:p.id,date:dt,start:st,end:en,pause:parseInt(el.namedItem('pause').value)||0});
+      box.innerHTML=`<div><span>Arbeitszeit</span><b>${hm(o.h)}</b></div><div><span>Soll am Tag</span><b>${hm(o.soll)}</b></div><div><span>${o.diff<-0.004?'Minus':'Überstunden'}</span><b class="${o.diff<-0.004?'neg':'pos'}">${o.pre?'–':fh(o.diff)}</b></div>`;
+      nt.textContent=o.pre?`Zählt nicht fürs Zeitkonto – das beginnt erst am ${pdate(o.zs).toLocaleDateString('de-DE')} (änderbar unter Arbeitszeit).`:!o.soll?`${o.hol?'Feiertag':o.a&&o.a.typ==='Frei'?'Freier Tag':'Kein Arbeitstag'} – die ganze Schicht zählt als Überstunden.`:'';
+    };F.addEventListener('input',upd);F.addEventListener('change',upd);F.addEventListener('click',()=>setTimeout(upd,0));upd()}
   const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
 
 function startForm(){const R=run(),cm=(R&&R.m&&S.get(R.m))||curM(),D=day(dstr(new Date()));openSheet(`<h2>${R?'Schicht bearbeiten':'Schicht starten'}</h2><form class="f">${timeIn('t','Beginn',tstr(R?new Date(R.start):new Date()),1)}
