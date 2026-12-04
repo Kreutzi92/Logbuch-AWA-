@@ -386,6 +386,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 <button data-nav="shift"><span class="ic">＋</span>Schicht nachtragen</button>
 <button data-nav="konto"><span class="ic">±</span>Zeitkonto</button>
 <button data-nav="abs"><span class="ic">🌴</span>Urlaub &amp; Abwesenheit</button>
+<button data-nav="plan"><span class="ic">📷</span>Dienstplan per Foto</button>
 <button data-nav="frei" class="mod6only"><span class="ic">☀</span>Freier Tag diese Woche</button>
 <button data-nav="set"><span class="ic">⏱</span>Arbeitszeit &amp; Stempelzeiten</button>
 <button data-nav="pay"><span class="ic">💶</span>Gehalt &amp; Einstufung</button>
@@ -598,7 +599,7 @@ function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),
     cells+=`<button class="wcell${isT?' t':''}${a||h||!sd&&!rr.ist?' off':''}${fut?' fut':''}" data-dedit="${d}"><small>${WS[i]}</small><small>${pdate(d).getDate()}.</small><b>${esc(val)}</b><i class="${bar}"></i></button>`}
   $('#zeitCard').innerHTML=`<div class="wstrip" style="--n:${n}">${cells}</div>
   ${c.eintritt&&tenure(c.eintritt)?`<p class="note">Im Betrieb seit ${pdate(c.eintritt).toLocaleDateString('de-DE')} · ${tenure(c.eintritt)}</p>`:''}
-  <div class="pills"><button class="pillb" data-z="abs">🌴 Urlaub <b>${f1(u.rest)}</b> frei</button>${c.mod6?`<button class="pillb" data-z="frei">☀ Frei <b>${fw?WS[(pdate(fw).getDay()+6)%7]+' '+pdate(fw).getDate()+'.':fw===null?'keiner':'wählen'}</b></button>`:''}<button class="pillb" data-z="konto">± Zeitkonto</button><button class="pillb" data-z="set">⚙ Arbeitszeit</button></div>`;
+  <div class="pills"><button class="pillb" data-z="abs">🌴 Urlaub <b>${f1(u.rest)}</b> frei</button>${c.mod6?`<button class="pillb" data-z="frei">☀ Frei <b>${fw?WS[(pdate(fw).getDay()+6)%7]+' '+pdate(fw).getDate()+'.':fw===null?'keiner':'wählen'}</b></button>`:''}<button class="pillb" data-nav="plan">📷 Dienstplan</button><button class="pillb" data-z="konto">± Zeitkonto</button><button class="pillb" data-z="set">⚙ Arbeitszeit</button></div>`;
   $('#quick').innerHTML=[['tab:heute','✓','Kontrolle'],['fuel','⛽','Tanken'],['shift','＋','Nachtragen'],['pdf','⎙','Wochen-PDF']].map(([k,i,l])=>`<button class="qa" data-nav="${k}"><span>${i}</span>${l}</button>`).join('')}
 function dayEdit(d){const c=zc(),sh=all('shift').filter(e=>e.date===d).sort((a,b)=>a.start.localeCompare(b.start)),a=absOn(d),h=holName(d,c),rr=dayRow(d,c,istMap());
   openSheet(`<h2>${pdate(d).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})}</h2><form class="f">
@@ -671,6 +672,61 @@ function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);i
   if(dayStr){if(absOn(dayStr))toast('An dem Tag ist schon '+absOn(dayStr).typ+' eingetragen');else put({id:'a-'+dayStr,kind:'abs',date:dayStr,typ:'Frei',half:false,ts:Date.now()},true);
     const r=run();if(r&&r.auto&&dstr(new Date(r.start))===dayStr)del('run');const sa=S.get('sa-'+dayStr);if(sa&&sa.auto)del('sa-'+dayStr)}
   put({id:'fw-'+mo,kind:'fwk',day:dayStr||null,ts:Date.now()})}
+// ----- Dienstplan per Foto -----
+const RTYP=['Arbeit','Frei','Urlaub','Krank','Sonstiges','–'];
+const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null}]}};
+const planOn=d=>S.get('pl-'+d);
+function shrinkImg(file,max=2000){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(im,0,0,w,h);URL.revokeObjectURL(u);res(cv.toDataURL('image/jpeg',.85).split(',')[1])};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
+function rosterForm(){const R=rcfg(),c=zc();
+  if(!cloudOn||!me){openSheet(`<h2>Dienstplan einlesen</h2><form class="f"><p>Für das Auslesen per Foto brauchst du ein Konto. Das Foto wird auf dem Server ausgewertet, nicht auf dem Handy.</p><p class="note">Sobald die Konten eingerichtet sind und du angemeldet bist, geht es hier los.</p><div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});return}
+  openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
+  <p class="note">Fotografiere den Dienstplan oder wähle ein Foto aus. Du prüfst danach jeden Tag, bevor etwas übernommen wird.</p>
+  <label>Dein Name, wie er im Plan steht<input name="name" value="${esc(R.name||'')}" placeholder="z. B. Kreutzkamp Björn" required autocomplete="off"></label>
+  <label>Foto<input type="file" name="foto" accept="image/*" required></label>
+  <p class="note">Datenschutz: Am besten so zuschneiden, dass nur die Datumszeile und deine Zeile zu sehen sind – die Namen der Kollegen müssen nicht mit. Das Foto wird nur ausgewertet und nicht gespeichert.</p>
+  <h3>Kürzel</h3><div id="rcList"></div><button type="button" class="lnk" id="rcAdd">+ Kürzel hinzufügen</button>
+  <p class="note">Grün hinterlegte Tage gelten als frei.</p>
+  <div class="note" id="rMsg" role="status"></div>
+  ${btns('Foto auswerten')}</form>`,(d,f)=>{rosterRun(d,f);return false});
+  const M=machines(),list=$('#rcList'),row=x=>`<div class="g2 rc" style="grid-template-columns:70px minmax(0,1fr) minmax(0,1fr);margin-bottom:8px"><input class="rcC" value="${esc(x.code)}" placeholder="B" aria-label="Kürzel"><select class="rcT" aria-label="Bedeutung">${RTYP.slice(0,5).map(t=>`<option${x.typ===t?' selected':''}>${t}</option>`).join('')}</select><select class="rcM" aria-label="Gerät"><option value="">– kein Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${x.m===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div>`;
+  list.innerHTML=R.codes.map(row).join('');$('#rcAdd').onclick=()=>list.insertAdjacentHTML('beforeend',row({code:'',typ:'Arbeit',m:null}))}
+async function rosterRun(d,f){const msg=$('#rMsg'),btn=f.querySelector('[type=submit]'),file=f.foto.files[0];if(!file)return;
+  const codes=[...f.querySelectorAll('.rc')].map(r=>({code:r.querySelector('.rcC').value.trim(),typ:r.querySelector('.rcT').value,m:r.querySelector('.rcM').value||null})).filter(x=>x.code);
+  const R={...rcfg(),name:d.name.trim(),codes,ts:Date.now()};put(R,true);
+  btn.disabled=true;btn.textContent='Wird ausgewertet …';msg.textContent='Das dauert etwa 20–40 Sekunden.';
+  try{const image=await shrinkImg(file);
+    const{data,error}=await sb.functions.invoke('dienstplan',{body:{image,media_type:'image/jpeg',name:R.name,today:dstr(new Date()),codes:codes.map(x=>({code:x.code,meaning:x.typ+(x.m?' auf '+mName(x.m):'')}))}});
+    if(error){let m='Auswertung fehlgeschlagen.';try{m=(await error.context.json()).error||m}catch(e){}throw new Error(m)}
+    if(!data||!data.found){msg.textContent=`„${R.name}“ wurde im Plan nicht gefunden. Prüf die Schreibweise oder mach ein schärferes Foto.`;btn.disabled=false;btn.textContent='Foto auswerten';return}
+    rosterReview(data,R)}
+  catch(e){msg.textContent=e.message||'Auswertung fehlgeschlagen.';btn.disabled=false;btn.textContent='Foto auswerten'}}
+function rosterSuggest(x,R,td){const hit=R.codes.find(k=>k.code.toLowerCase()===String(x.code||'').trim().toLowerCase());
+  if(x.free||x.color==='grün')return{t:'Frei'};if(hit)return{t:hit.typ,m:hit.m};if(!String(x.code||'').trim())return{t:'–'};return{t:'–',unk:1}}
+function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  const days=(data.days||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  const rows=days.map((x,i)=>{const s=rosterSuggest(x,R,td),past=x.date<td,t=past?'–':s.t,a=absOn(x.date);
+    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.unk?' · Kürzel unbekannt':''}${past?' · vorbei':''}</div></div>
+    <div class="v" style="display:grid;gap:6px;min-width:150px"><select class="rrT" aria-label="Übernehmen als">${RTYP.map(o=>`<option${o===t?' selected':''} value="${o}">${o==='–'?'nicht ändern':o}</option>`).join('')}</select>
+    <select class="rrM" aria-label="Gerät"${t==='Arbeit'?'':' hidden'}><option value="">– Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${(s.m||'')===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div></div>`}).join('');
+  openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${esc(data.person||R.name)}${data.period?' · '+esc(data.period):''} · ${days.length} Tage erkannt. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
+  ${data.notes?`<div class="warn" style="font-weight:500">${esc(data.notes)}</div>`:''}
+  <div class="card list" style="margin:0">${rows||'<div class="empty">Keine Tage erkannt.</div>'}</div>
+  <label class="cb"><input type="checkbox" name="learn" checked> Neue Kürzel merken</label>
+  ${btns('Übernehmen')}</form>`,(d,f)=>{rosterApply(f,days,R,!!d.learn)});
+  sheet.querySelectorAll('.rrT').forEach(s=>s.addEventListener('change',()=>{s.nextElementSibling.hidden=s.value!=='Arbeit'}))}
+function rosterApply(f,days,R,learn){const by=Object.fromEntries(days.map(x=>[x.date,x])),codes=[...R.codes];let n=0;const td=dstr(new Date()),wk={};
+  for(const el of f.querySelectorAll('.rr')){const d=el.dataset.d,t=el.querySelector('.rrT').value,m=el.querySelector('.rrM').value||null,x=by[d],a=absOn(d);if(t==='–')continue;
+    if(learn&&x&&x.code&&!x.free&&x.color!=='grün'&&!codes.some(k=>k.code.toLowerCase()===x.code.trim().toLowerCase()))codes.push({code:x.code.trim(),typ:t,m:t==='Arbeit'?m:null});
+    if(t==='Arbeit'){if(a&&a.typ==='Frei')del('a-'+d);put({id:'pl-'+d,kind:'plan',date:d,m,ts:Date.now()},true);if(m&&d===td){const r=run();if(r&&!r.m)put({...r,m},true);setCur(m)}}
+    else{if(a&&a.typ!==t)del('a-'+d);put({id:'a-'+d,kind:'abs',date:d,typ:t,half:false,ts:Date.now()},true);del('pl-'+d);
+      if(t==='Frei'){const mo=monday(d);if(!wk[mo]){wk[mo]=1;put({id:'fw-'+mo,kind:'fwk',day:d,ts:Date.now()},true)}}
+      const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d)del('run');const sa=S.get('sa-'+d);if(sa&&sa.auto)del('sa-'+d)}
+    n++}
+  if(learn)put({...R,codes,ts:Date.now()},true);
+  for(const x of days){const mo=monday(x.date);if(!wk[mo]&&zc().mod6&&days.filter(y=>monday(y.date)===mo).length>=5&&!S.get('fw-'+mo)){put({id:'fw-'+mo,kind:'fwk',day:null,ts:Date.now()},true);wk[mo]=1}}
+  render();toast(n?`${n} ${n===1?'Tag':'Tage'} aus dem Dienstplan übernommen`:'Nichts geändert')}
 function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(`<h2>Freier Tag ${mo===monday(td)?'diese':'nächste'} Woche</h2><form class="f"><p class="note">KW ${kw(mo)} · ${pdate(mo).toLocaleDateString('de-DE')} bis ${pdate(addD(mo,5)).toLocaleDateString('de-DE')}. An deinem freien Tag startet keine Schicht und es kommt keine Push-Mitteilung.</p>
   <div class="chips" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[0,1,2,3,4,5].map(i=>{const d=addD(mo,i),h=holName(d,c);return`<button type="button" class="btn ${cur===d?'y':'ghost'} sm" data-fd="${d}"${h?' disabled title="Feiertag"':''}>${WD[i].slice(0,2)} ${pdate(d).getDate()}.${h?' 🎉':''}</button>`}).join('')}</div>
   <div class="row"><button type="button" class="btn ghost" data-fd="none">Diese Woche keiner</button></div><div class="row"><button type="button" class="btn ghost" data-close>Später</button></div></form>`,()=>{});
@@ -685,16 +741,16 @@ function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeo
   if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
     sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
-  ({pay:payForm,shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+  ({plan:rosterForm,pay:payForm,shift:()=>dayEdit(td),konto:kontoView,abs:()=>absForm(),frei:()=>freeForm(monday(td)),set:()=>zeitSet(),fuel:fuelForm,mach:machList,tasks:tasksForm,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)$('#drawer').hidden=true});
 function maybeSetup(){if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
 // ----- Automatische Schicht -----
 function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
   let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
   if(A.v!==2){const st=c.start&&c.start<td?c.start:td;A={...A,v:2,until:[addD(st,-1),addD(td,-32)].sort()[1]<A.until?[addD(st,-1),addD(td,-32)].sort()[1]:A.until}}
-  const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=()=>{const m=curM();return m?m.id:null};
-  const mk=(d,st,pz,x)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(),date:d,start:st||c.sb,end:c.se,pause:pz??c.sp,auto:true,note:'automatisch',...(x||{})},true)};
-  const rp=r=>r.ap?Math.round(pauseMs(r)/60000):c.sp,rx=r=>({pc:r.pc||0,m:r.m||mid()});
+  const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=d=>{const p=d&&S.get('pl-'+d);if(p&&p.m&&S.get(p.m))return p.m;const m=curM();return m?m.id:null};
+  const mk=(d,st,pz,x)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(d),date:d,start:st||c.sb,end:c.se,pause:pz??c.sp,auto:true,note:'automatisch',...(x||{})},true)};
+  const rp=r=>r.ap?Math.round(pauseMs(r)/60000):c.sp,rx=r=>({pc:r.pc||0,m:r.m||mid(dstr(new Date(r.start)))});
   // verpasste Tage (App war zu) nachtragen, höchstens 14 Tage zurück
   let d0=A.until&&A.until>=addD(td,-32)?addD(A.until,1):addD(td,-31);
   for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)),rp(r),rx(r));del('run')}else if(A.runDay!==d)mk(d)}
@@ -709,7 +765,7 @@ function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const 
       else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2,apAuto:1},true)}}
   else if(!r&&A.until<td&&A.runDay!==td&&!free(td)&&!hasShift(td)){
     if(nm>=sem){mk(td);A.until=td}
-    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(),start:st.getTime(),pm,ps,ap,apAuto:ap?1:0,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
+    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(td),start:st.getTime(),pm,ps,ap,apAuto:ap?1:0,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
   if(JSON.stringify(A)!==A0)put({...A,ts:Date.now()},true);render()}
 // ----- Gehalt & Einstufung (Spaß-Funktion, Schätzung) -----
 // TVöD-VKA, gültig 01.05.2026–31.03.2027 (Tarifeinigung 06.04.2025, +2,8 %). Nur E 6 hinterlegt; Stufen 3–5 gerundet. Ohne Gewähr.

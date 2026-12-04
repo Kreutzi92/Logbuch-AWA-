@@ -54,3 +54,13 @@ begin
 end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Dienstplan-Foto: nur ein Zähler pro Person und Tag (Kostenbremse), keine Bilder
+create table if not exists public.roster_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day date not null,
+  n int not null default 0,
+  primary key (user_id, day)
+);
+alter table public.roster_usage enable row level security;
+revoke all on public.roster_usage from anon, authenticated;
