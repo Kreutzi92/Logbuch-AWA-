@@ -1,5 +1,5 @@
 // Schichtwerk: offline-fähig. Bei Änderungen an der App VERSION hochzählen.
-const VERSION='v46';
+const VERSION='v47';
 const CACHE = 'bagger-logbuch-' + VERSION;
 const OCR = 'schichtwerk-ocr-1'; // Texterkennung (9 MB) bleibt über Updates hinweg im Cache
 const CORE = ['./', './index.html', './jspdf.umd.min.js', './supabase.js', './config.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];

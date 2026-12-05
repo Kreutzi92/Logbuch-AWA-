@@ -1346,14 +1346,21 @@ function offDay(d){const c=zc();d=d||dstr(new Date());const R=run();if(R&&dstr(n
 let TODO=[];
 function bellUpd(n){for(const id of ['bellN']){const el=$('#'+id);if(el){el.hidden=!n;el.textContent=n>9?'9+':String(n)}}
   const b=$('#bellBtn');if(b)b.setAttribute('aria-label',n?`Mitteilungen (${n} offen)`:'Mitteilungen');const v=$('#notifList');if(v&&!$('#ov').hidden)notifView()}
+let HIDN=[];
+const tKey=x=>x[0]+'|'+x[1];
+const seenKeys=()=>{const z=S.get('seen');return z&&z.date===dstr(new Date())?z.keys||[]:[]};
+function seenSet(keys){put({id:'seen',kind:'seen',date:dstr(new Date()),keys,ts:Date.now()})}
 function notifView(){const it=TODO.filter(x=>x[4]!=='off'),off=TODO.find(x=>x[4]==='off');
   const act=x=>x[0]==='#'?'<button class="btn sm" data-hub="bst">Eintragen</button>':x[3];
   const html=`<h2>Mitteilungen</h2><form class="f">${off?`<div class="note">☀ ${esc(off[1])} – ${esc(off[2])}</div>`:''}
-  <div class="card todo" id="notifList" style="margin:0">${it.length?it.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${act([d,t,s2,a,c])}</div></div>`).join(''):'<div class="alldone">✓ Keine offenen Mitteilungen</div>'}</div>
-  <p class="note">Hier steht alles, was heute offen ist – dieselbe Zahl wie am App-Symbol.</p></form>`;
+  <div class="card todo" id="notifList" style="margin:0">${it.length?it.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${act([d,t,s2,a,c])}<button type="button" class="btn ghost sm" data-seen="${esc(tKey([d,t]))}" aria-label="Für heute ausblenden" title="Für heute ausblenden">✕</button></div></div>`).join(''):'<div class="alldone">✓ Keine offenen Mitteilungen</div>'}</div>
+  ${it.length?'<div class="row"><button type="button" class="btn ghost" id="seenAll">Alle als gesehen markieren</button></div>':''}
+  ${HIDN.length?`<div class="lnks"><button type="button" class="x" id="seenBack">${HIDN.length} ausgeblendet – wieder anzeigen</button></div>`:''}
+  <p class="note">✕ blendet einen Punkt nur für heute aus – morgen ist er wieder da, falls noch offen. Die Zahl an der Glocke und am App-Symbol zählt ihn dann nicht mehr.</p></form>`;
   if($('#notifList')&&!$('#ov').hidden){const y=sheet.scrollTop;openSheet(html,()=>{});sheet.scrollTop=y}else openSheet(html,()=>{});
-  $('#notifList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.tile||b.dataset.todo==='week'||b.dataset.dedit)closeSheet();else if(b.dataset.todo)setTimeout(()=>{if($('#notifList'))notifView()},80)})}
-function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date()),items=[];
+  const sa=$('#seenAll');if(sa)sa.onclick=()=>{seenSet([...seenKeys(),...it.map(tKey)]);toast('Für heute ausgeblendet')};const sbk=$('#seenBack');if(sbk)sbk.onclick=()=>seenSet([]);
+  $('#notifList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.seen){e.stopPropagation();seenSet([...seenKeys(),b.dataset.seen]);return}if(b.dataset.tile||b.dataset.todo==='week'||b.dataset.dedit)closeSheet();else if(b.dataset.todo)setTimeout(()=>{if($('#notifList'))notifView()},80)})}
+function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date());let items=[];
   if(!m){el.innerHTML='<div class="td"><span class="dot">+</span><div><div class="t">Erstes Gerät anlegen</div><div class="s">Bagger, Radlader …</div></div><div class="act"><button class="btn sm" id="addM">Anlegen</button></div></div>';return}
   const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7,off=offDay(td);
   if(off)items.push(['☀',off==='frei'?'Heute frei':'Heute: '+off,'Keine Abfahrtskontrolle, keine Wartung, kein Dienstbeginn',`<button class="btn ghost sm" data-dedit="${td}">Doch arbeiten</button>`,'off']);
@@ -1366,7 +1373,8 @@ function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dst
   for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
   if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
   if($('#bkSave')&&!me){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
-  el.innerHTML=items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>';TODO=items;const nb=items.filter(x=>x[4]!=='off').length;setBadge(nb);bellUpd(nb)}
+  const sk=seenKeys(),hid=items.filter(x=>x[4]!=='off'&&sk.includes(tKey(x)));HIDN=hid;items=items.filter(x=>!hid.includes(x));
+  el.innerHTML=(items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>')+(hid.length?`<button type="button" class="x" id="seenShow" style="margin:8px 0 2px">${hid.length} für heute ausgeblendet – wieder anzeigen</button>`:'');TODO=items;const nb=items.filter(x=>x[4]!=='off').length;setBadge(nb);bellUpd(nb)}
 function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return machForm();const td=dstr(new Date()),D=day(td,m.id);
   openSheet(`<h2>Bst.-Stand · ${esc(m.name)}</h2><form class="f"><input class="bigin" name="b" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'0'}" aria-label="Betriebsstunden" required>
   <p class="note">${D.bst==null?'Wird als „Bst. bei Arbeitsbeginn“ in den Tagesbericht von heute übernommen.':'Wird als aktueller Stand gespeichert.'} Zuletzt: ${f1(bstOf(m.id))}</p>${btns('Speichern')}</form>`,
@@ -1375,6 +1383,7 @@ function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return
 let lowOk=0;function confirmLow(b,last){if(lowOk===b){lowOk=0;return true}lowOk=b;toast(`${f1(b)} ist kleiner als ${f1(last)} – nochmal speichern zum Bestätigen`);return false}
 const tickTimer=setInterval(()=>{tick();if(!document.hidden)renderGreet()},15000);
 $('#bellBtn').addEventListener('click',notifView);
+$('#todo').addEventListener('click',e=>{if(e.target.id==='seenShow')seenSet([])});
 $('#todo').addEventListener('click',e=>{if(e.target.closest('.act,button,input,a'))return;const row=e.target.closest('.td');if(!row)return;const inp=row.querySelector('.act input');if(inp){inp.focus();return}const b=row.querySelector('.act button.ghost')||row.querySelector('.act button');if(b)b.click()});
 {const ms=document.querySelectorAll('.meter>div');if(ms[1]){ms[1].setAttribute('role','button');ms[1].tabIndex=0;ms[1].addEventListener('click',()=>{if(run())startForm();else{document.querySelector('.tab[data-v=start]').click();setTimeout(()=>$('#shiftCard').scrollIntoView({behavior:'smooth',block:'center'}),50)}})}}
 $('#sync').addEventListener('click',()=>nav(typeof cloudOn!=='undefined'&&cloudOn?'sec:acct':'sec:bkInfo'));
