@@ -13,6 +13,13 @@ function secretKey(): string {
 }
 const SRK = secretKey();
 const CRON = Deno.env.get("CRON_SECRET") ?? "";
+function pubKey(): string {
+  const legacy = Deno.env.get("SUPABASE_ANON_KEY");
+  if (legacy) return legacy;
+  try { const m = JSON.parse(Deno.env.get("SUPABASE_PUBLISHABLE_KEYS") ?? "{}"); return m.default ?? Object.values(m)[0] as string; } catch { return ""; }
+}
+// Vergleich in konstanter Zeit (kein Erraten des Cron-Geheimnisses über Antwortzeiten)
+function same(a: string, b: string) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; }
 webpush.setVapidDetails(
   Deno.env.get("VAPID_SUBJECT") ?? "https://kreutzi92.github.io/Schichtwerk/",
   Deno.env.get("VAPID_PUBLIC")!, Deno.env.get("VAPID_PRIVATE")!);
@@ -53,10 +60,15 @@ async function send(userId: string, msg: { title: string; body: string; tag?: st
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   // Test aus der App
-  if (req.headers.get("x-cron-secret") !== CRON || !CRON) {
+  if (!CRON || !same(req.headers.get("x-cron-secret") ?? "", CRON)) {
+    if (req.method !== "POST") return json({ error: "method" }, 405);
     const jwt = (req.headers.get("authorization") ?? "").replace(/^Bearer /, "");
     const { data: u } = await admin.auth.getUser(jwt);
     if (!u?.user) return json({ error: "unauthorized" }, 401);
+    // nur mit Zwei-Faktor bzw. bestätigtem Face ID – dieselbe Regel wie in der Datenbank
+    const asUser = createClient(URL_, pubKey(), { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${jwt}` } } });
+    const { data: ok } = await asUser.rpc("session_ok");
+    if (ok !== true) return json({ error: "Zwei-Faktor fehlt" }, 403);
     const n = await send(u.user.id, { title: "Test-Mitteilung", body: "Push klappt – Schichtwerk erinnert dich zu deinen Zeiten.", tag: "test" });
     return json({ sent: n });
   }

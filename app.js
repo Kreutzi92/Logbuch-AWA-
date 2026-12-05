@@ -1,0 +1,1367 @@
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dstr=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const tstr=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const pdate=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const addD=(s,n)=>{const d=pdate(s);d.setDate(d.getDate()+n);return dstr(d)};
+const fde=s=>pdate(s).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'2-digit'});
+const num=v=>{if(v==null||v==='')return null;let t=String(v).trim();if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=parseFloat(t);return isFinite(n)?n:null};
+const f1=n=>n==null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1});
+const inV=n=>n==null?'':String(n).replace('.',',');
+const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const toast=(m,undo)=>{const t=$('#toast');t.textContent=m;t.classList.toggle('act',!!undo);if(undo){const b=document.createElement('button');b.textContent='Rückgängig';b.onclick=()=>{undo();t.classList.remove('on','act')};t.append(b)}t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on','act'),undo?5000:2200)};
+const monday=s=>{const d=pdate(s);return addD(s,-((d.getDay()+6)%7))};
+const kw=s=>{const d=pdate(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)};
+const WD=['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+
+// Punkte exakt wie auf dem Wochenbericht
+const DAILY=[['motoroel','Motorölstand'],['hydoel','Hydraulikölstand'],['kuehlfl','Kühlflüssigkeit'],['licht','Beleuchtung'],['luftfilter','Luftfilterkontrolle'],['wisch','Wischwasserbehälter'],['kabine','Kabine innen gereinigt'],['zsk','Kontrolle Zentralschmierung'],['spm','Kontrolle Schmierpunkte Maschine'],['spa','Kontrolle Schmierpunkte Anbaugerät'],['zsf','Auffüllen Zentralschmierung']];
+const WEEKLY=[['aussen','Außenreinigung'],['kuehler','Kühlerreinigung'],['drehkranz','Drehkranz von Bändern gereinigt'],['antrieb','Antriebsstrang von Bändern gereinigt']];
+const DEFAULT_TASKS=[{id:'greif',name:'Greifer & Bolzen abschmieren',h:0,d:0,wd:null}];
+const OLD_IDS=['rund','oel','hyd','dk','kuehl','ausl'];
+
+const S=new Map();let db=null,uid=null,mode='local',me=null,onChange=null;
+const LS='bagger-logbuch-v1';
+const saveLocal=()=>{try{localStorage.setItem(LS,JSON.stringify([...S.values()]))}catch(e){}};
+try{JSON.parse(localStorage.getItem(LS)||'[]').forEach(e=>e&&e.id&&S.set(e.id,e))}catch(e){}
+const q={};
+function put(e,quiet){S.set(e.id,e);saveLocal();if(onChange)onChange(e.id);if(!quiet)render();if(mode!=='db')return;
+  q[e.id]=(q[e.id]||Promise.resolve()).then(()=>{const cur=S.get(e.id);return cur?db.collection('data/users/'+uid).doc(e.id).set(cur):null}).catch(err=>toast('Nicht gespeichert: '+(err&&err.code||'Fehler')))}
+function del(id){S.delete(id);saveLocal();if(onChange)onChange(id);render();if(mode==='db')q[id]=(q[id]||Promise.resolve()).then(()=>db.collection('data/users/'+uid).doc(id).delete()).catch(()=>toast('Löschen fehlgeschlagen'))}
+
+const all=k=>[...S.values()].filter(e=>e.kind===k);
+const machines=()=>all('mach').sort((a,b)=>(a.ord||0)-(b.ord||0));
+let cur=null;try{cur=localStorage.getItem(LS+'-cur')}catch(e){}
+const curM=()=>{const M=machines();return M.find(m=>m.id===cur)||M[0]||null};
+const setCur=id=>{cur=id;try{localStorage.setItem(LS+'-cur',id)}catch(e){}render()};
+const mOf=e=>e.m||(machines()[0]||{}).id;
+const mine=k=>{const m=curM();return m?all(k).filter(e=>mOf(e)===m.id):[]};
+const tasks=()=>{const m=curM();return m?(m.tasks||DEFAULT_TASKS):[]};
+const wkItems=m=>WEEKLY.filter(([k])=>!(k==='drehkranz'&&m&&m.typ==='Radlader'));
+const TYPES=['Bagger','Radlader','Sonstiges'];
+const ICON={Bagger:'<svg viewBox="0 0 64 40" fill="currentColor"><rect x="4" y="31" width="30" height="7" rx="3.5"/><rect x="6" y="24" width="26" height="6" rx="1"/><rect x="8" y="12" width="12" height="12" rx="1.5"/><path d="M28 24l8-18 12 7" stroke="currentColor" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M46 11l7 12-9 2z"/></svg>',
+ Radlader:'<svg viewBox="0 0 64 40" fill="currentColor"><circle cx="13" cy="31" r="7"/><circle cx="40" cy="31" r="7"/><rect x="6" y="18" width="40" height="8" rx="2"/><rect x="24" y="5" width="13" height="13" rx="1.5"/><path d="M46 20l8-6" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M52 8h9v16l-12 2z"/></svg>',
+ Sonstiges:'<svg viewBox="0 0 64 40" fill="currentColor"><rect x="6" y="16" width="44" height="12" rx="2"/><rect x="12" y="6" width="14" height="10" rx="1.5"/><circle cx="16" cy="32" r="6"/><circle cx="40" cy="32" r="6"/></svg>'};
+const icon=m=>ICON[(m&&m.typ)||'Bagger']||ICON.Bagger;
+const mName=id=>{const m=S.get(id);return m&&m.kind==='mach'?m.name:'entferntes Gerät'};
+const run=()=>S.get('run')&&S.get('run').start?S.get('run'):null;
+const dayId=(m,d)=>'d-'+m+'-'+d;
+const day=(d,m)=>{m=m||(curM()||{}).id;return S.get(dayId(m,d))||{id:dayId(m,d),kind:'day',m,date:d,chk:{},wk:{}}};
+const saveDay=(o,quiet)=>put({...o,ts:Date.now()},quiet);
+let drv='';try{drv=localStorage.getItem(LS+'-drv')||''}catch(e){}
+
+function bstNow(){const c=curM();return c?bstOf(c.id):null}
+function bstOf(mid){let m=null;for(const e of S.values()){if(!['fuel','maint','shift','run','day','bst'].includes(e.kind)||(e.kind==='run'?e.m:mOf(e))!==mid)continue;for(const v of [e.bst,e.bst0,e.bst1]){if(typeof v==='number'&&(m==null||v>m))m=v}}return m}
+function shiftHours(e){const[a,b]=[e.start,e.end].map(t=>{const[h,m]=t.split(':').map(Number);return h*60+m});let d=b-a;if(d<0)d+=1440;return Math.max(0,d-(e.pause||0))/60}
+function lastDone(tid,mid){mid=mid||(curM()||{}).id;let l=null;for(const e of all('maint'))if(mOf(e)===mid&&e.task===tid&&(!l||e.date+e.time>l.date+l.time))l=e;return l}
+const WDL=['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'];
+function taskState(t,mid){const l=lastDone(t.id,mid),now=mid?bstOf(mid):bstNow();
+  if(t.wd!=null&&t.wd!==''){const td=dstr(new Date()),back=(pdate(td).getDay()-t.wd+7)%7,L=addD(td,-back),nx=addD(L,7);
+    const done=l&&l.date>=L,before=t.wdFrom&&L<t.wdFrom,due=!done&&!before,soon=!due&&addD(nx,-1)===td&&!(l&&l.date>=nx);
+    const p=due?1:Math.min(.99,((pdate(td)-pdate(done?L:addD(L,-7)))/864e5)/7);
+    return{p,due,soon,txt:`Jeden ${WDL[t.wd]}${due?(back===0?' · heute dran':` · seit ${WDL[t.wd]} offen`):done?' · diese Woche erledigt ✓':''}${l?` · zuletzt ${fde(l.date)}`:''}`}}
+  if(!l)return{p:1,due:true,txt:'Noch nie eingetragen'};
+  let p=0,parts=[];
+  if(t.h&&l.bst!=null&&now!=null){const used=now-l.bst;p=Math.max(p,used/t.h);parts.push(`${f1(used)} von ${t.h} Bst.`)}
+  if(t.d){const days=Math.round((pdate(dstr(new Date()))-pdate(l.date))/864e5);p=Math.max(p,days/t.d);parts.push(days===0?'heute':days===1?'gestern':`vor ${days} Tagen`)}
+  return{p,due:p>=1,soon:p>=.8,txt:`Zuletzt ${fde(l.date)}${l.bst!=null?' bei '+f1(l.bst)+' Bst.':''}${parts.length?' · '+parts.join(' · '):''}`}}
+const ivl=t=>[t.h?`alle ${t.h} Bst.`:'',t.d?(t.d===1?'täglich':`alle ${t.d} Tage`):''].filter(Boolean).join(' / ');
+function taskRow(t){const s=taskState(t),pct=Math.min(100,Math.round(s.p*100));
+  return `<div class="task ${s.due?'due':s.soon?'soon':''}"><div><div class="n">${esc(t.name)}${s.due?'<span class="pill">fällig</span>':''}</div><div class="s">${esc(ivl(t))} · ${esc(s.txt)}</div></div>
+  <button class="btn y sm" data-done="${esc(t.id)}">Erledigt</button><div class="bar"><i style="width:${pct}%"></i></div></div>`}
+
+let sel=dstr(new Date()),wk0=monday(sel);
+const fuelsOn=(d,m)=>all('fuel').filter(e=>e.date===d&&mOf(e)===m).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+const wkDoneOn=(key,m)=>{const mo=monday(sel);for(let i=0;i<6;i++){const dd=addD(mo,i);if(day(dd,m).wk[key])return dd}return null};
+
+function renderDay(){const v=$('#dayView'),cm=curM();
+  if(v.contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)){renderDay.dirty=1;return}
+  $('#dSel').value=sel;
+  if(!cm){v.innerHTML='<div class="card"><div class="empty">Leg oben zuerst ein Gerät an, z. B. „Liebherr LH 18“.</div></div>';return}
+  const D=day(sel),n=DAILY.filter(([k])=>D.chk[k]).length,F=fuelsOn(sel,cm.id);
+  const openDmg=all('day').filter(x=>mOf(x)===cm.id&&x.dmgFlag&&!x.rep);
+  v.innerHTML=`${openDmg.length?`<div class="warn">Schaden noch nicht gemeldet: ${openDmg.map(x=>esc(fde(x.date))).join(', ')}. Schäden sind unmittelbar der Betriebs- und Fuhrparkleitung zu melden.</div>`:''}
+  <h2>${esc(WD[(pdate(sel).getDay()+6)%7]||'Sonntag')}, ${esc(pdate(sel).toLocaleDateString('de-DE'))} · KW ${kw(sel)}</h2>
+  <div class="card"><div class="g2"><label class="fl">Geräteführer*in<input data-f="drv" value="${esc(D.drv??drv)}" autocomplete="name"></label><label class="fl">Bst. bei Arbeitsbeginn<input data-f="bst" inputmode="decimal" value="${inV(D.bst)}" placeholder="z. B. 968"></label></div></div>
+  <div class="card sec"><h3>Tägliche Abfahrtskontrolle / Endreinigung <small>${n} von ${DAILY.length}</small></h3>
+  ${DAILY.map(([k,l])=>`<button class="chk" data-chk="${k}" aria-pressed="${!!D.chk[k]}"><span class="bx">${D.chk[k]?'✓':''}</span><span>${l}</span></button>`).join('')}
+  <div class="row"><button class="btn y" id="allOk">${n===DAILY.length?'Alle wieder abwählen':'Alles geprüft – alle abhaken'}</button></div></div>
+  <div class="card sec"><h3>Wöchentliche Reinigungsarbeiten <small>KW ${kw(sel)}</small></h3>
+  ${wkItems(cm).map(([k,l])=>{const on=!!D.wk[k],o=!on&&wkDoneOn(k,cm.id);return `<button class="chk" data-wk="${k}" aria-pressed="${on}"><span class="bx">${on?'✓':''}</span><span>${l}</span><span class="s">${o?'erledigt '+esc(fde(o).slice(0,2)):on?'':'offen'}</span></button>`}).join('')}</div>
+  <div class="card sec"><h3>Kraftstoffe</h3>
+  ${F.length?`<div class="list">${F.map(e=>`<div class="it"><div>${esc(e.time||'')} · bei ${f1(e.bst)} Bst.${e.note?`<div class="s">${esc(e.note)}</div>`:''}</div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join('')}</div>`:'<div class="empty">Heute nicht getankt.</div>'}
+  <div class="row"><button class="btn ghost" data-open="fuel">+ Tanken eintragen</button></div></div>
+  <div class="card sec"><h3>Sonstige Betriebsstoffe <small>nachgefüllt, Liter</small></h3>
+  <div class="g2"><label class="fl">Motorenöl<input data-f="motoroel" inputmode="decimal" value="${inV(D.motoroel)}"></label><label class="fl">Hydrauliköl<input data-f="hydoel" inputmode="decimal" value="${inV(D.hydoel)}"></label></div></div>
+  <div class="card sec"><h3>Vermerkte Schäden / Wartungsarbeiten</h3>
+  <textarea data-f="note" aria-label="Vermerk" placeholder="z. B. Greifer und Bolzen abgeschmiert">${esc(D.note||'')}</textarea>
+  <label class="cb"><input type="checkbox" data-c="dmgFlag" ${D.dmgFlag?'checked':''}> Das ist ein Schaden</label>
+  <button type="button" class="btn ghost" data-dmgnew="${esc(cm.id)}" style="width:100%">📷 Schaden mit Fotos erfassen</button>
+  ${D.dmgFlag?`<label class="cb"><input type="checkbox" data-c="rep" ${D.rep?'checked':''}> An Betriebs- und Fuhrparkleitung gemeldet</label>${D.rep?'':'<div class="hint">Schäden sind unmittelbar nach Bekanntwerden zu dokumentieren und zu melden.</div>'}`:''}</div>
+  ${(()=>{const due=tasks().filter(t=>taskState(t).due);return due.length?`<div class="card"><h3>Erinnerungen fällig</h3>${due.map(taskRow).join('')}</div>`:''})()}`;
+  renderDay.dirty=0}
+
+function renderWeek(){const cm=curM(),t=$('#wTable');$('#wTitle').textContent='KW '+kw(wk0)+' · '+pdate(wk0).getFullYear();
+  if(!cm){t.innerHTML='';$('#wSub').textContent='Noch kein Gerät angelegt.';$('#wNotes').innerHTML='';return}
+  $('#wSub').textContent=`Wochenbericht ${cm.name}${cm.model?' · '+cm.model:''}. Tippe auf einen Tag, um ihn zu bearbeiten.`;
+  const ds=[0,1,2,3,4,5].map(i=>addD(wk0,i)),Ds=ds.map(d=>day(d,cm.id)),Fs=ds.map(d=>fuelsOn(d,cm.id)),today=dstr(new Date());
+  const r=(l,f)=>`<tr><td>${l}</td>${Ds.map((D,i)=>`<td>${f(D,i)}</td>`).join('')}</tr>`,ck=v=>v?'<span class="ok">✓</span>':'',bar=l=>`<tr class="bar"><td colspan="7">${l}</td></tr>`;
+  const fj=(i,k)=>Fs[i].map(e=>e[k]!=null?f1(e[k]):'').filter(Boolean).join(' / ');
+  t.innerHTML=`<thead><tr><th>KW ${kw(wk0)}</th>${ds.map((d,i)=>`<th class="${d===today?'today':''}"><button data-goto="${d}">${WD[i].slice(0,2)}<br>${pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</button></th>`).join('')}</tr></thead><tbody>
+  ${r('Geräteführer*in',D=>esc(D.drv||''))}${r('Bst. bei Arbeitsbeginn',D=>D.bst!=null?f1(D.bst):'')}
+  ${bar('tägliche Abfahrtskontrolle / Endreinigung')}${DAILY.map(([k,l])=>r(l,D=>ck(D.chk[k]))).join('')}
+  ${bar('wöchentliche Reinigungsarbeiten')}${wkItems(cm).map(([k,l])=>r(l,D=>ck(D.wk[k]))).join('')}
+  ${bar('Kraftstoffe')}${r('Bst.-Stand bei Betankung',(D,i)=>fj(i,'bst'))}${r('HVO 100',(D,i)=>fj(i,'liter'))}${r('AdBlue',(D,i)=>fj(i,'adblue'))}
+  ${bar('sonstige Betriebsstoffe')}${r('Motorenöl',D=>D.motoroel!=null?f1(D.motoroel):'')}${r('Hydrauliköl',D=>D.hydoel!=null?f1(D.hydoel):'')}</tbody>`;
+  const notes=Ds.filter(D=>D.note);
+  $('#wNotes').innerHTML=notes.length?notes.map(D=>`<div class="it"><div>${esc(fde(D.date))}<div class="s">${esc(D.note)}</div></div><div class="v">${D.dmgFlag?(D.rep?'Schaden · gemeldet':'<span class="pill">Schaden nicht gemeldet</span>'):''}</div></div>`).join(''):'<div class="empty">Keine Vermerke in dieser Woche.</div>'}
+
+function weekText(){const cm=curM();if(!cm)return'';const ds=[0,1,2,3,4,5].map(i=>addD(wk0,i));let o=`Wochenbericht ${cm.name}${cm.model?' ('+cm.model+')':''} – KW ${kw(wk0)}\n`;
+  ds.forEach((d,i)=>{const D=day(d,cm.id),F=fuelsOn(d,cm.id);if(!D.bst&&!Object.keys(D.chk).length&&!F.length&&!D.note)return;
+    o+=`\n${WD[i]} ${pdate(d).toLocaleDateString('de-DE')}${D.drv?' · '+D.drv:''}${D.bst!=null?' · Bst. '+f1(D.bst):''}\n`;
+    const c=DAILY.filter(([k])=>D.chk[k]).length;o+=`Abfahrtskontrolle: ${c}/${DAILY.length}${c<DAILY.length?' (offen: '+DAILY.filter(([k])=>!D.chk[k]).map(x=>x[1]).join(', ')+')':''}\n`;
+    const w=wkItems(cm).filter(([k])=>D.wk[k]).map(x=>x[1]);if(w.length)o+=`Wöchentlich: ${w.join(', ')}\n`;
+    F.forEach(e=>o+=`Getankt bei ${f1(e.bst)} Bst.: HVO ${f1(e.liter)} l${e.adblue?', AdBlue '+f1(e.adblue)+' l':''}\n`);
+    if(D.motoroel||D.hydoel)o+=`Nachgefüllt: ${D.motoroel?'Motoröl '+f1(D.motoroel)+' l ':''}${D.hydoel?'Hydrauliköl '+f1(D.hydoel)+' l':''}\n`;
+    if(D.note)o+=`Vermerk: ${D.note}\n`});return o}
+
+function render(){
+  const M=machines(),cm=curM();
+  $('#mSel').innerHTML=M.length?M.map(m=>`<option value="${esc(m.id)}"${cm&&m.id===cm.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join(''):'<option>Noch kein Gerät</option>';
+  $('#mSel').disabled=!M.length;$('#mLbl').textContent=cm?'Bst. '+cm.name:'Betriebsstunden (Bst.)';
+  const now=bstNow();$('#bstNow').textContent=now==null?'–':f1(now);
+  $('#today').textContent=new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'});
+  const r=run();
+  tick();renderDash();renderDay();renderWeek();
+  const today=new Date(),mon=pdate(monday(dstr(today)));let w=0,m=0;
+  for(const e of all('shift')){const d=pdate(e.date),h=shiftHours(e);if(d>=mon)w+=h;if(d.getMonth()===today.getMonth()&&d.getFullYear()===today.getFullYear())m+=h}
+  $('#sWeek').textContent=f1(w)+' h';$('#sMonth').textContent=f1(m)+' h';
+  const fu=mine('fuel').filter(e=>e.bst!=null).sort((a,b)=>a.bst-b.bst);
+  $('#sFuel').textContent=fu.length>1&&fu[fu.length-1].bst>fu[0].bst?f1(fu.slice(1).reduce((s,e)=>s+(e.liter||0),0)/(fu[fu.length-1].bst-fu[0].bst)):'–';
+  const T=tasks();
+  $('#taskList').innerHTML=!cm?'<div class="empty">Leg oben zuerst ein Gerät an.</div>':T.map(taskRow).join('')||'<div class="empty">Keine Erinnerungen.</div>';
+  const fl=mine('fuel').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+  $('#fuelList').innerHTML=fl.length?fl.map((e,i)=>{const prev=fl.slice(i+1).find(p=>p.bst!=null);const diff=prev&&e.bst!=null?e.bst-prev.bst:null;
+    return `<div class="it"><div>${esc(fde(e.date))} ${esc(e.time||'')}<div class="s">bei ${f1(e.bst)} Bst.${diff!=null?` · ${f1(diff)} Bst. seit letztem Tanken`:''}${diff>0&&e.liter?` · ${f1(e.liter/diff)} l/Bst.`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}<br><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`}).join(''):'<div class="empty">Für dieses Gerät noch nicht getankt.</div>';
+  const sl=all('shift').sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+  $('#shiftList').innerHTML=sl.length?sl.map(e=>`<div class="it"><div>${esc(fde(e.date))}<div class="s">${esc(mName(mOf(e)))} · ${esc(e.start)}–${esc(e.end)}${e.pause?` · ${esc(e.pause)} min Pause`:''}${e.bst0!=null&&e.bst1!=null?` · Bst. ${f1(e.bst0)} → ${f1(e.bst1)}`:''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">${f1(shiftHours(e))} h${e.auto?'<div class="s">automatisch</div>':''}<button class="x" data-eshift="${esc(e.id)}">ändern</button> <button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch keine Schicht erfasst.</div>';
+  const ml=mine('maint').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time)),tn=id=>(T.find(t=>t.id===id)||{name:id}).name;
+  $('#maintList').innerHTML=ml.length?ml.slice(0,200).map(e=>`<div class="it"><div>${esc(tn(e.task))}<div class="s">${esc(fde(e.date))} ${esc(e.time||'')}${e.bst!=null?' · '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v"><button class="x" data-del="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Noch nichts eingetragen.</div>';
+}
+// ----- Zeitkonto: Soll/Ist, Gleitzeit, Urlaub -----
+const ZD={wh:39,days:[1,2,3,4,5],ul:30,rest:0,start:'',s0:0,fs:'NRW',sb:'07:45',se:'17:15',sp:30,ps:'12:30',mod6:false,auto:true,setup:false};
+const perDay=c=>c.wh/Math.max(1,c.mod6?5:c.days.length);
+const addMin=(t,n)=>{const[h,m]=t.split(':').map(Number),x=((h*60+m+n)%1440+1440)%1440;return pad(Math.floor(x/60))+':'+pad(x%60)};
+const tmin=t=>{const[h,m]=String(t||'0:0').split(':').map(Number);return h*60+m};
+const zc=()=>({...ZD,...(S.get('zeit')||{})});
+const ABS=['Urlaub','Krank','Gleittag','Feiertag','Sonstiges'];
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),n=h+l-7*m+114;return dstr(new Date(y,Math.floor(n/31)-1,n%31+1))}
+const HC={};function hol(y){if(HC[y])return HC[y];const o=easter(y);return HC[y]={[`${y}-01-01`]:'Neujahr',[addD(o,-2)]:'Karfreitag',[addD(o,1)]:'Ostermontag',[`${y}-05-01`]:'Tag der Arbeit',[addD(o,39)]:'Christi Himmelfahrt',[addD(o,50)]:'Pfingstmontag',[addD(o,60)]:'Fronleichnam',[`${y}-10-03`]:'Tag der Deutschen Einheit',[`${y}-11-01`]:'Allerheiligen',[`${y}-12-25`]:'1. Weihnachtstag',[`${y}-12-26`]:'2. Weihnachtstag'}}
+const holName=(d,c)=>c.fs==='NRW'?hol(+d.slice(0,4))[d]||null:null;
+const isWork=(d,c)=>c.days.includes(pdate(d).getDay())&&!holName(d,c);
+const FREI=t=>t==='Frei'||t==='Sonntag';
+const sollD=(d,c)=>!(c.eintritt&&d<c.eintritt)&&isWork(d,c)&&!(absOn(d)&&FREI(absOn(d).typ))?perDay(c):0;
+const absOn=d=>S.get('a-'+d);
+const credit=(d,c)=>{const a=absOn(d);if(!a||a.typ==='Gleittag'||FREI(a.typ))return 0;return perDay(c)*(c.days.includes(pdate(d).getDay())?1:0)*(a.half?.5:1)*(holName(d,c)?0:1)};
+function istMap(){const M={};for(const e of all('shift'))M[e.date]=(M[e.date]||0)+shiftHours(e);return M}
+const fh=h=>{const m=Math.round(Math.abs(h)*60);return (h<-0.004?'−':'+')+Math.floor(m/60)+':'+pad(m%60)};
+const hm=h=>{const m=Math.round(h*60);return Math.floor(m/60)+':'+pad(m%60)};
+function zStart(c){if(c.start)return c.start;const ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).sort();return ds[0]||dstr(new Date())}
+function dayRow(d,c,I){const ist=I[d]||0,a=absOn(d),cr=credit(d,c);let soll=sollD(d,c);if(d===dstr(new Date())&&!ist&&!a)soll=0;return{soll,ist,cr,diff:ist+cr-soll,a,h:holName(d,c)}}
+// Vor dem Kontostart zählen nur Tage, an denen du selbst etwas eingetragen hast (Schicht/Abwesenheit)
+const kIn=(d,zs,I)=>d>=zs||!!I[d]||!!absOn(d);
+function kFrom(c){const zs=zStart(c),ds=all('shift').map(e=>e.date).concat(all('abs').map(e=>e.date)).filter(d=>d<zs).sort();return ds[0]||zs}
+function saldo(c,I){let s=c.s0||0;const td=dstr(new Date()),zs=zStart(c);for(let d=kFrom(c);d<=td;d=addD(d,1))if(kIn(d,zs,I))s+=dayRow(d,c,I).diff;return s}
+function urlaub(c){const y=String(new Date().getFullYear()),td=dstr(new Date());let t=0,pl=0;for(const a of all('abs'))if(a.typ==='Urlaub'&&a.date.startsWith(y)){const v=a.half?.5:1;if(a.date<=td)t+=v;else pl+=v}return{t,pl,ul:ulYear(c,y),rest:ulYear(c,y)+(c.rest||0)-t-pl}}
+// TVöD § 26: im Eintrittsjahr 1/12 je vollem Monat, ab halbem Tag aufrunden
+function ulYear(c,y){const e=c.eintritt;if(!e||e.slice(0,4)!==y)return c.ul;if(e.slice(0,4)>y)return 0;const m=+e.slice(5,7),full=e.slice(8)==='01'?13-m:12-m,v=c.ul*full/12;return v%1>=.5?Math.ceil(v):Math.floor(v)}
+const ABK={Urlaub:'Urlaub',Krank:'Krank',Gleittag:'Gleit',Feiertag:'Feiert.',Sonstiges:'Sonst.',Frei:'Frei',Sonntag:'So.'};
+const liveH=()=>{const r=run();return r&&dstr(new Date(r.start))===dstr(new Date())?Math.max(0,(Date.now()-r.start-pauseMs(r))/36e5):0};
+function renderZeit(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td),lv=liveH();let wi=0,ws=0;const fw=c.mod6?freeOf(mo):undefined;
+  document.body.classList.toggle('mod6',!!c.mod6);
+  for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
+  const sal=saldo(c,I),u=urlaub(c),n=c.mod6||c.days.includes(6)?6:5,WS=['Mo','Di','Mi','Do','Fr','Sa','So'];
+  let cells='';for(let i=0;i<n;i++){const d=addD(mo,i),rr=dayRow(d,c,I),a=absOn(d),h=holName(d,c),fut=d>td,isT=d===td,run_=isT&&lv>0,sd=sollD(d,c);
+    const val=a?ABK[a.typ]||a.typ:h?'Feiert.':run_?hm(rr.ist+lv):rr.ist?hm(rr.ist):fut?(sd?hm(sd):'–'):(sd?'0:00':'–');
+    const bar=run_?'run':!fut&&(rr.ist||sd)&&!(a&&FREI(a.typ))?(rr.diff<-0.004&&!isT?'neg':'ok'):'';
+    cells+=`<button class="wcell${isT?' t':''}${a||h||!sd&&!rr.ist?' off':''}${fut?' fut':''}" data-dedit="${d}"><small>${WS[i]}</small><small>${pdate(d).getDate()}.</small><b>${esc(val)}</b><i class="${bar}"></i></button>`}
+  $('#zeitCard').innerHTML=`<div class="wstrip" style="--n:${n}">${cells}</div>
+  ${c.eintritt&&tenure(c.eintritt)?`<p class="note">Im Betrieb seit ${pdate(c.eintritt).toLocaleDateString('de-DE')} · ${tenure(c.eintritt)}</p>`:''}
+`;
+  $('#quick').innerHTML=[['tab:heute','✓','Kontrolle'],['fuel','⛽','Tanken'],['shift','＋','Nachtragen'],['pdf','⎙','Wochen-PDF']].map(([k,i,l])=>`<button class="qa" data-nav="${k}"><span>${i}</span>${l}</button>`).join('')}
+function dayEdit(d){const c=zc(),sh=all('shift').filter(e=>e.date===d).sort((a,b)=>a.start.localeCompare(b.start)),a=absOn(d),h=holName(d,c),rr=dayRow(d,c,istMap());
+  openSheet(`<h2>${pdate(d).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'})}</h2><form class="f">
+  <div class="zs"><div><span>Soll</span><b>${hm(sollD(d,c))}</b></div><div><span>Ist</span><b>${hm(rr.ist+rr.cr)}</b></div><div><span>±</span><b class="${rr.diff<-0.004?'neg':'pos'}">${d>dstr(new Date())?'–':fh(rr.diff)}</b></div></div>
+  ${h?`<div class="note">Feiertag: ${esc(h)}</div>`:''}
+  ${a?`<div class="card" style="margin:0"><b>${esc(a.typ==='Frei'?'Freier Tag':a.typ)}</b>${a.half?' (halber Tag)':''} <button type="button" class="x" data-xabs="1">entfernen</button></div>`:''}
+  <div class="card list" style="margin:0">${sh.length?sh.map(e=>`<div class="it"><div><b>${esc(e.start)}–${esc(e.end)}</b><div class="s">${e.pause||0} min Pause${e.auto?' · automatisch':''}${e.m?' · '+esc(mName(e.m)):''}</div></div><div class="v">${f1(shiftHours(e))} h<br><button type="button" class="x" data-es="${esc(e.id)}">ändern</button> <button type="button" class="x" data-ds="${esc(e.id)}">löschen</button></div></div>`).join(''):'<div class="empty">Keine Schicht an diesem Tag.</div>'}</div>
+  <div class="row"><button type="button" class="btn y" data-add="1">${sh.length?'Weitere Schicht':'Schicht eintragen'}</button>${a?'':'<button type="button" class="btn ghost" data-ab="1">Abwesenheit</button>'}</div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+  const q=x=>sheet.querySelectorAll(x);
+  q('[data-es]').forEach(b=>b.addEventListener('click',()=>shiftForm({...S.get(b.dataset.es)})));
+  q('[data-ds]').forEach(b=>b.addEventListener('click',()=>{const old=S.get(b.dataset.ds);del(b.dataset.ds);toast('Schicht gelöscht',()=>put(old));dayEdit(d)}));
+  q('[data-add]').forEach(b=>b.addEventListener('click',()=>shiftForm({add:1,date:d,start:c.sb,end:c.se,pause:c.sp,m:(curM()||{}).id})));
+  q('[data-ab]').forEach(b=>b.addEventListener('click',()=>absForm(d)));
+  q('[data-xabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+d);toast('Abwesenheit entfernt');dayEdit(d)}))}
+function absForm(pre){const td=typeof pre==='string'?pre:dstr(new Date());openSheet(`<h2>Abwesenheit eintragen</h2><form class="f"><label>Art<select name="typ">${ABS.map(x=>`<option>${x}</option>`).join('')}</select></label>
+  <div class="g2"><label>Von<input type="date" name="von" value="${td}" required></label><label>Bis<input type="date" name="bis" value="${td}" required></label></div>
+  <label class="cb"><input type="checkbox" name="half"> Halber Tag</label>
+  <p class="note">Freie Tage und Feiertage werden übersprungen. Urlaub, Krank und Sonstiges zählen als erfüllte Sollzeit. Ein Gleittag geht vom Gleitzeitkonto ab.</p>${btns('Speichern')}</form>`,
+  d=>{if(d.bis<d.von){toast('„Bis“ liegt vor „Von“');return false}const c=zc();let n=0;
+    for(let x=d.von;x<=d.bis;x=addD(x,1)){if(!c.days.includes(pdate(x).getDay())||(d.typ!=='Feiertag'&&holName(x,c)))continue;put({id:'a-'+x,kind:'abs',date:x,typ:d.typ,half:!!d.half,ts:Date.now()},true);n++}
+    render();toast(n?`${n} ${n===1?'Tag':'Tage'} eingetragen`:'Keine Arbeitstage im Zeitraum')})}
+let kMon=null;
+function kontoView(){const c=zc(),I=istMap(),td=dstr(new Date()),zs=zStart(c);kMon=kMon||td.slice(0,7);
+  const[y,m]=kMon.split('-').map(Number),first=kMon+'-01',n=new Date(y,m,0).getDate();let rows='',ts=0,ti=0,tdf=0;
+  for(let i=0;i<n;i++){const d=addD(first,i),r=dayRow(d,c,I),fut=d>td,pre=!kIn(d,zs,I);
+    if(!r.soll&&!r.ist&&!r.a&&!r.h&&!sollD(d,c))continue;
+    if(!fut&&!pre){ts+=r.soll;ti+=r.ist+r.cr;tdf+=r.diff}
+    const info=[r.h||'',r.a?`${r.a.typ}${r.a.half?' ½':''} <button type="button" class="x" data-dabs="${d}">entfernen</button>`:''].filter(Boolean).join(' · ');
+    rows+=`<tr class="${fut||pre?'fut':''}"><td><button type="button" class="x" data-kd="${d}">${pdate(d).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'})}</button></td><td>${info}</td><td>${hm(r.soll)}</td><td>${r.ist?hm(r.ist):''}</td><td class="${r.diff<-0.004?'neg':'pos'}">${fut||pre?'':fh(r.diff)}</td></tr>`}
+  openSheet(`<form class="f"><div class="daynav" style="margin:0"><button type="button" class="btn ghost sm" data-km="-1" aria-label="Vormonat">‹</button><h2 style="margin:0;text-align:center">${pdate(first).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</h2><button type="button" class="btn ghost sm" data-km="1" aria-label="Folgemonat">›</button></div>
+  <div class="zs"><div><span>Soll (bis heute)</span><b>${hm(ts)}</b></div><div><span>Ist inkl. Urlaub/Krank</span><b>${hm(ti)}</b></div><div><span>Monat ±</span><b class="${tdf<-0.004?'neg':'pos'}">${fh(tdf)}</b></div></div>
+  <div class="note">Gleitzeitkonto gesamt: <b>${fh(saldo(c,I))} h</b> · Konto ab ${pdate(zs).toLocaleDateString('de-DE')}${kFrom(c)<zs?', frühere Tage mit Eintrag zählen mit':''}</div>
+  <div class="scroll"><table class="kt"><thead><tr><th>Tag</th><th>Info</th><th>Soll</th><th>Ist</th><th>±</th></tr></thead><tbody>${rows||'<tr><td colspan="5">Keine Arbeitstage</td></tr>'}</tbody></table></div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+  sheet.querySelectorAll('[data-km]').forEach(b=>b.addEventListener('click',()=>{const dt=new Date(y,m-1+(+b.dataset.km),1);kMon=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}`;kontoView()}));
+  sheet.querySelectorAll('[data-kd]').forEach(b=>b.addEventListener('click',()=>dayEdit(b.dataset.kd)));
+  sheet.querySelectorAll('[data-dabs]').forEach(b=>b.addEventListener('click',()=>{del('a-'+b.dataset.dabs);toast('Abwesenheit entfernt');kontoView()}))}
+function zeitSet(first){const c=zc();openSheet(`<h2>${first?'Einrichtung – deine Arbeitszeit':'Arbeitszeit'}</h2><form class="f">
+  ${first?'<p class="note">Einmal ausfüllen – danach läuft die Zeiterfassung automatisch. Alles lässt sich später unter „Meine Zeit › Einstellungen“ ändern.</p>':''}
+  <label>Dein Vorname (für die Begrüßung)<input name="name" value="${esc(c.name||'')}" autocomplete="given-name"></label>
+  <h3>Vertrag</h3><div class="g2"><label>Wochenstunden laut Vertrag<input name="wh" inputmode="decimal" value="${inV(c.wh)}" required></label><label>Urlaubstage pro Jahr<input name="ul" inputmode="decimal" value="${inV(c.ul)}"></label></div>
+  <label>Im Betrieb seit (Eintrittsdatum)<input type="date" name="eintritt" value="${esc(c.eintritt||'')}"></label><div class="note" id="tenHint" style="margin-top:-6px"></div>
+  <label>Arbeitswoche<select name="wm"><option value="5"${!c.mod6?' selected':''}>Montag bis Freitag</option><option value="6"${c.mod6?' selected':''}>Montag bis Samstag, ein freier Tag pro Woche</option></select></label>
+  <h3>Stempelzeiten</h3><div class="g2">${timeIn('sb','Arbeitsbeginn (Kommen)',c.sb,1)}${timeIn('se','Arbeitsende (Gehen)',c.se,1)}</div>
+  <div class="g2">${timeIn('ps','Pause ab',c.ps||'12:30')}<label>Pause (Minuten)<input name="sp" inputmode="numeric" value="${c.sp}"></label></div>
+  <div class="card" id="zCalc" style="margin:0"></div>
+  <label class="cb"><input type="checkbox" name="auto"${c.auto!==false?' checked':''}> Schicht automatisch starten und beenden</label>
+  <p class="note" style="margin-top:-6px">An Arbeitstagen startet die Schicht um Arbeitsbeginn, die Pause läuft automatisch, und um Arbeitsende wird die Schicht gespeichert. Nicht an Urlaub, Krank, freien Tagen und Feiertagen. Alles lässt sich nachträglich ändern.</p>
+  ${typeof cloudOn!=='undefined'&&cloudOn?'<label class="cb"><input type="checkbox" name="push" checked> Push-Zeiten anpassen (Beginn, Pause, 15 min vor Feierabend)</label>':''}
+  <h3>Zeitkonto</h3><div class="g2"><label>Resturlaub Vorjahr<input name="rest" inputmode="decimal" value="${inV(c.rest)}"></label><label>Feiertage<select name="fs"><option value="NRW"${c.fs==='NRW'?' selected':''}>NRW automatisch</option><option value=""${c.fs!=='NRW'?' selected':''}>selbst eintragen</option></select></label></div>
+  <div class="g2"><label>Zeitkonto zählt ab<input type="date" name="start" value="${c.start||zStart(c)}"></label><label>Startsaldo in h (z. B. 12,5 oder -3)<input name="s0" value="${inV(c.s0)}"></label></div>
+  ${btns(first?'Fertig – loslegen':'Speichern')}</form>`,
+  d=>{const mod6=d.wm==='6',days=mod6?[1,2,3,4,5,6]:[1,2,3,4,5],auto=!!d.auto;
+    if(tmin(d.se)<=tmin(d.sb)){toast('Arbeitsende muss nach Arbeitsbeginn liegen');return false}
+    if(d.eintritt&&d.start&&d.start<d.eintritt)d.start=d.eintritt;
+    put({id:'zeit',kind:'zcfg',name:(d.name||'').trim(),eintritt:d.eintritt||'',wh:num(d.wh)||0,ul:num(d.ul)||0,rest:num(d.rest)||0,days,mod6,fs:d.fs,start:d.start||'',s0:num(String(d.s0||'').replace('−','-'))||0,sb:d.sb||ZD.sb,se:d.se||ZD.se,sp:parseInt(d.sp)||0,ps:d.ps||'',auto,setup:true,ts:Date.now()},true);
+    if(auto){const td0=dstr(new Date()),st0=d.start&&d.start<td0?d.start:td0,A0=S.get('auto');if(!A0||!c.auto||!c.setup)put({id:'auto',kind:'autost',v:2,until:addD(st0<addD(td0,-31)?addD(td0,-31):st0,-1),runDay:A0&&A0.runDay||'',ts:Date.now()},true)}
+    if(d.push){const P=pushCfg(),T={start:d.sb,pause:d.ps||P[1].t,end:addMin(d.se,-15)};put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map(p=>({id:p.id,title:p.title,on:p.on,t:T[p.id]||p.t,body:p.body,days}))},true)}
+    render();toast(first?'Eingerichtet – los geht’s':'Arbeitszeit gespeichert');setTimeout(()=>{autoRun();maybeFree()},400)});
+  const f=sheet.querySelector('form'),calc=()=>{const v=n=>f.elements.namedItem(n).value,brut=(tmin(v('se'))-tmin(v('sb')))/60,sp=parseInt(v('sp'))||0,net=brut-sp/60,wd=5,wh=num(v('wh'))||0,diff=net*wd-wh;
+    const lawP=arbzgPause(net);
+    $('#zCalc').innerHTML=brut>0?`<div class="zs"><div><span>Arbeit pro Tag</span><b>${hm(net)}</b></div><div><span>pro Woche (5 Tage)</span><b>${hm(net*wd)}</b></div><div><span>zum Vertrag</span><b class="${diff<-0.004?'neg':'pos'}">${fh(diff)}</b></div></div>
+      ${sp<lawP?`<div class="note neg">Laut Arbeitszeitgesetz brauchst du bei ${hm(net)} h Arbeit mindestens ${lawP} min Pause.</div>`:''}<div class="note">Pause wird abgezogen, die Rüstzeit am Abend zählt als Arbeitszeit, weil sie in der Stempelzeit liegt.</div>`:''};
+  const ten=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#tenHint').textContent=!e?'':e>dstr(new Date())?'Eintritt liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({ul:num(f.ul.value)||0,eintritt:e},y)} Tage (1/12 je vollem Monat)`:'')+(f.start.value&&f.start.value<e?' · Zeitkonto beginnt dann ab Eintritt':'')};
+  f.addEventListener('input',calc);f.addEventListener('change',calc);f.addEventListener('change',ten);f.ul.addEventListener('input',ten);calc();ten()}
+// ----- Freier Tag pro Woche (Mo–Sa-Woche) -----
+const freeOf=mo=>{const w=S.get('fw-'+mo);if(w)return w.day||null;for(let i=0;i<6;i++){const a=absOn(addD(mo,i));if(a&&a.typ==='Frei')return addD(mo,i)}return undefined};
+function setFree(mo,dayStr){for(let i=0;i<6;i++){const d=addD(mo,i),a=absOn(d);if(a&&a.typ==='Frei')del('a-'+d)}
+  if(dayStr){if(absOn(dayStr))toast('An dem Tag ist schon '+absOn(dayStr).typ+' eingetragen');else put({id:'a-'+dayStr,kind:'abs',date:dayStr,typ:'Frei',half:false,ts:Date.now()},true);
+    const r=run();if(r&&r.auto&&dstr(new Date(r.start))===dayStr)del('run');const sa=S.get('sa-'+dayStr);if(sa&&sa.auto)del('sa-'+dayStr)}
+  put({id:'fw-'+mo,kind:'fwk',day:dayStr||null,ts:Date.now()})}
+// ----- Dienstplan per Foto -----
+const RTYP=['Arbeit','Frei','Sonntag','Gleittag','Urlaub','Krank','Sonstiges','–'];
+const rcfg=()=>{const r=S.get('rcfg');if(r)return r;const bg=machines().find(m=>m.typ==='Bagger')||machines()[0];return{id:'rcfg',kind:'rcfg',name:'',codes:[{code:'B',typ:'Arbeit',m:bg?bg.id:null},{code:'FA',typ:'Gleittag',m:null}]}};
+const planOn=d=>S.get('pl-'+d);
+// --- Auswertung auf dem Handy: Farben der Zellen in deiner Zeile, ohne Server, ohne Kosten ---
+function rgbCls(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),v=mx/255,s=mx?(mx-mn)/mx:0;let h=0;
+  if(mx!==mn){h=mx===r?60*((g-b)/(mx-mn)):mx===g?60*(2+(b-r)/(mx-mn)):60*(4+(r-g)/(mx-mn));if(h<0)h+=360}
+  if(v<.35)return'dunkel';if(s<.14)return v>.82?'keine':'grau';
+  if(h<16||h>=340)return'rot';if(h<70)return s>.45?'orange':'gelb';if(h<170)return'grün';
+  if(h<265)return s>.6?'hellblau':'blau';return'andere'}
+function loadImg(file,max=1800){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();
+  im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),cv=document.createElement('canvas');cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);URL.revokeObjectURL(u);res(cv)};
+  im.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('Bild konnte nicht gelesen werden'))};im.src=u})}
+// Zwei Tipps: Mitte deines Montag-Felds und deines Sonntag-Felds. Dazwischen liegen 5 Tage in gleichen Schritten;
+// geht auch bei schiefen oder unscharfen Fotos, weil nur Farbflächen gelesen werden, keine Linien.
+function rosterCells(cv,a,b,xs){const w=cv.width,h=cv.height,ctx=cv.getContext('2d'),D=ctx.getImageData(0,0,w,h).data;
+  const cl=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return rgbCls(D[i],D[i+1],D[i+2])};
+  const lu=(x,y)=>{x=Math.max(0,Math.min(w-1,Math.round(x)));y=Math.max(0,Math.min(h-1,Math.round(y)));const i=(y*w+x)*4;return .299*D[i]+.587*D[i+1]+.114*D[i+2]};
+  const dx=(b.x-a.x)/6,dy=(b.y-a.y)/6,step=Math.hypot(dx,dy),XS=xs||[0,1,2,3,4,5,6].map(i=>a.x+dx*i),cw=i=>xs?Math.min(...[xs[i]-xs[i-1],xs[i+1]-xs[i]].filter(v=>v>0)):step;if(step<8)return{err:'Die zwei Tipps liegen zu dicht beieinander. Tipp auf Montag und dann auf Sonntag.'};
+  if(Math.abs(dy)>Math.abs(dx)*.3)return{err:'Montag und Sonntag liegen nicht in einer Zeile. Tipp bitte beide in deiner Zeile an.'};
+  // Zeilenhöhe: vom Montag-Feld nach oben/unten, bis die Farbe wechselt
+  const c0=cl(a.x,a.y);let up=0,dn=0;const cap=step*.6;
+  if(c0!=='keine'&&c0!=='grau'&&c0!=='dunkel'){const ref=lu(a.x,a.y),same=y=>[-.3,-.15,0,.15,.3].filter(o=>cl(a.x+o*step,y)===c0&&lu(a.x+o*step,y)>ref-22).length>=3;
+    while(up<cap&&same(a.y-up-1))up++;while(dn<cap&&same(a.y+dn+1))dn++}
+  let rh=up+dn+1;if(rh<step*.1||rh>=cap*2-2)rh=step*.25;
+  const cells=[];for(let i=0;i<7;i++){const cx=XS[i],cy=a.y+dy*i,cnt={},rx=Math.min(step,cw(i))*.28,ry=rh*.28;
+    for(let y=cy-ry;y<=cy+ry;y+=Math.max(1,ry/6))for(let x=cx-rx;x<=cx+rx;x+=Math.max(1,rx/10)){const c=cl(x,y);if(c!=='dunkel')cnt[c]=(cnt[c]||0)+1}
+    let col=Object.entries(cnt).sort((p,q)=>q[1]-p[1]);col=col.length?(col[0][0]==='grau'&&col[1]&&col[1][1]>col[0][1]*.5?col[1][0]:col[0][0]):'keine';
+    const t=document.createElement('canvas'),th=40;t.width=Math.max(8,Math.round(step/rh*th));t.height=th;
+    t.getContext('2d').drawImage(cv,cx-cw(i)/2,cy-rh/2,cw(i),rh,0,0,t.width,th);cells.push({cx,cy,w:cw(i),h:rh,color:col==='grau'?'keine':col,thumb:t.toDataURL('image/png')})}
+  return{cells}}
+// ----- Dienstplan automatisch: Texterkennung (Tesseract, läuft auf dem Handy) findet Kopfzeile mit Datum und deine Zeile über den Namen -----
+let ocrW=null;
+async function ocrWorker(prog){if(ocrW)return ocrW;
+  if(!window.Tesseract)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='ocr/tesseract.min.js';s.onload=res;s.onerror=()=>rej(new Error('Texterkennung konnte nicht geladen werden – Internet an?'));document.head.appendChild(s)});
+  const base=new URL('ocr/',location.href).href;
+  ocrW=await Tesseract.createWorker('deu',1,{workerPath:base+'worker.min.js',corePath:base,langPath:base,gzip:true,logger:m=>{if(prog&&m&&m.status)prog(m)}});return ocrW}
+const nrm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z]/g,'');
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return m||n;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const MONS={jan:0,feb:1,mar:2,mrz:2,apr:3,mai:4,may:4,jun:5,jul:6,aug:7,sep:8,okt:9,oct:9,nov:10,dez:11,dec:11};
+function ocrWords(data){const W=[];for(const b of data.blocks||[])for(const p of b.paragraphs||[])for(const l of p.lines||[])for(const w of l.words||[]){const t=(w.text||'').trim();if(t)W.push({t,x0:w.bbox.x0,y0:w.bbox.y0,x1:w.bbox.x1,y1:w.bbox.y1,cy:(w.bbox.y0+w.bbox.y1)/2,h:w.bbox.y1-w.bbox.y0,c:w.confidence})}return W}
+// Kopfzeile: 7 Tage mit Datum (7. Dez. / 07.12. / 07.12.2026) -> Montag + Spaltenmitten
+function rosterHead(W){const D=[];
+  for(let i=0;i<W.length;i++){const w=W[i];let m,day,mon,x1=w.x1;
+    if((m=w.t.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})?$/))){day=+m[1];mon=+m[2]-1}
+    else if((m=w.t.match(/^(\d{1,2})\.?([A-Za-zä]{3,})\.?$/))){day=+m[1];mon=MONS[nrm(m[2]).slice(0,3)]}
+    else if((m=w.t.match(/^(\d{1,2})\.$/))&&W[i+1]&&/^[A-Za-zä]{3,}\.?$/.test(W[i+1].t)&&Math.abs(W[i+1].y0-w.y0)<Math.max(6,w.h)&&W[i+1].x0-w.x1<Math.max(12,w.h*2)){day=+m[1];mon=MONS[nrm(W[i+1].t).slice(0,3)];x1=W[i+1].x1}
+    if(day>=1&&day<=31&&mon>=0&&mon<=11)D.push({day,mon,cx:(w.x0+x1)/2,cy:w.cy,h:Math.min(w.h,40)})}
+  const rows=[];for(const d of D){const r=rows.find(r=>Math.abs(r[0].cy-d.cy)<Math.max(8,d.h));if(r)r.push(d);else rows.push([d])}
+  const now=new Date();
+  for(const r of rows.sort((a,b)=>a[0].cy-b[0].cy)){if(r.length<4)continue;r.sort((a,b)=>a.cx-b.cx);
+    const best=[now.getFullYear()-1,now.getFullYear(),now.getFullYear()+1].map(y=>new Date(y,r[0].mon,r[0].day)).sort((a,b)=>Math.abs(a-now)-Math.abs(b-now))[0];
+    const dt=r.map(d=>{let y=best.getFullYear();if(d.mon<r[0].mon)y++;return dstr(new Date(y,d.mon,d.day))});
+    let ok=true;for(let i=1;i<dt.length;i++)if(dt[i]<=dt[i-1]||(pdate(dt[i])-pdate(dt[i-1]))/864e5>2)ok=false;if(!ok)continue;
+    const mo=monday(dt[0]);const pts=dt.map((d,i)=>({o:Math.round((pdate(d)-pdate(mo))/864e5),x:r[i].cx})).filter(p=>p.o>=0&&p.o<7);if(pts.length<4)continue;
+    // fehlende Spalten über die Abstände ergänzen
+    const xs=[...Array(7)].map((_,o)=>{const e=pts.find(p=>p.o===o);if(e)return e.x;const l=[...pts].filter(p=>p.o<o).pop(),g=pts.find(p=>p.o>o),
+      sp=(pts[pts.length-1].x-pts[0].x)/Math.max(1,pts[pts.length-1].o-pts[0].o);return l&&g?l.x+(g.x-l.x)*(o-l.o)/(g.o-l.o):l?l.x+sp*(o-l.o):g.x-sp*(g.o-o)});
+    return{mo,xs,y:r[0].cy}}
+  return null}
+// Namen links der Montags-Spalte, zeilenweise
+function rosterNames(W,H){const sp=(H.xs[6]-H.xs[0])/6,lim=H.xs[0]-sp*.45,L=[];
+  for(const w of W){if(w.x1>lim||w.cy<=H.y+4)continue;const l=L.find(l=>Math.abs(l.cy-w.cy)<Math.max(6,Math.min(w.h,20)*.7));if(l){l.w.push(w)}else L.push({cy:w.cy,w:[w]})}
+  return L.map(l=>{l.w.sort((a,b)=>a.x0-b.x0);const t=l.w.map(w=>w.t).join(' ').replace(/[|\[\]]/g,'').trim(),toks=l.w.map(w=>nrm(w.t)).filter(x=>x.length>=3);
+    return{cy:l.cy,t,toks,ini:l.w.map(w=>nrm(w.t)).filter(x=>x.length===1)}}).filter(l=>l.toks.length&&/[A-Za-zÄÖÜäöü]{3}/.test(l.t)&&!/^(kw|ger.tef|aushilf|schadstoff|name|mitarbeiter)/i.test(nrm(l.t)))}
+function rosterFind(names,me){const T=String(me||'').split(/[\s,]+/).map(nrm).filter(Boolean),sur=T.filter(x=>x.length>=3).sort((a,b)=>b.length-a.length)[0],ini=T.find(x=>x.length===1);if(!sur)return null;
+  const tol=Math.max(1,Math.round(sur.length/5)),hit=names.filter(n=>n.toks.some(t=>lev(t,sur)<=tol));if(hit.length===1)return hit[0];
+  if(hit.length>1&&ini){const h2=hit.filter(n=>n.ini.includes(ini)||n.toks.some(t=>t[0]===ini&&t.length<3));if(h2.length===1)return h2[0]}return null}
+// Kürzel im Feld lesen (z. B. B, RL, LKW, FA) – nur wenn sicher erkannt
+async function cellCode(w,cv,k){const t=document.createElement('canvas'),s=Math.max(1,60/k.h);t.width=Math.round(k.w*.9*s);t.height=Math.round(k.h*s);const x=t.getContext('2d');
+  x.drawImage(cv,k.cx-k.w*.45,k.cy-k.h/2,k.w*.9,k.h,0,0,t.width,t.height);const im=x.getImageData(0,0,t.width,t.height),d=im.data;let sum=0;for(let i=0;i<d.length;i+=4)sum+=.299*d[i]+.587*d[i+1]+.114*d[i+2];const th=sum/(d.length/4)-45;
+  const W2=t.width,H2=t.height,bk=new Uint8Array(W2*H2);for(let i=0;i<bk.length;i++){const j=i*4;bk[i]=.299*d[j]+.587*d[j+1]+.114*d[j+2]<th?1:0}
+  // Gitterlinien entfernen: Zeilen/Spalten, die fast durchgehend dunkel sind
+  for(let y=0;y<H2;y++){let n=0;for(let x2=0;x2<W2;x2++)n+=bk[y*W2+x2];if(n>W2*.6)for(let x2=0;x2<W2;x2++)bk[y*W2+x2]=0}
+  for(let x2=0;x2<W2;x2++){let n=0;for(let y=0;y<H2;y++)n+=bk[y*W2+x2];if(n>H2*.6)for(let y=0;y<H2;y++)bk[y*W2+x2]=0}
+  for(let i=0;i<bk.length;i++){const j=i*4;d[j]=d[j+1]=d[j+2]=bk[i]?0:255}x.putImageData(im,0,0);
+  const{data}=await w.recognize(t);const s2=(data.text||'').replace(/\s+/g,'').toUpperCase();return data.confidence>=70&&/^[A-Z]{1,4}(\/[A-Z]{1,4})?\??$/.test(s2)?s2:''}
+async function rosterAuto(cv,wkSel,msg){const R=rcfg();msg('Texterkennung wird geladen …');
+  const w=await ocrWorker(m=>{if(m.status==='recognizing text')msg(`Plan wird gelesen … ${Math.round((m.progress||0)*100)} %`);else if(/load/i.test(m.status))msg('Texterkennung wird geladen (nur beim ersten Mal, ca. 9 MB) …')});
+  await w.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+  const{data}=await w.recognize(cv,{},{blocks:true}),W=ocrWords(data),H=rosterHead(W);
+  if(!H)return{err:'Kopfzeile mit Datum nicht gefunden.'};
+  const names=rosterNames(W,H);let row=rosterFind(names,R.name);
+  if(!row){row=await new Promise(res=>{openSheet(`<h2>Welche Zeile bist du?</h2><form class="f"><p class="note">${R.name?`„${esc(R.name)}“ habe ich nicht sicher gefunden. `:''}Einmal antippen – ab dann findet die App dich automatisch.</p>
+      <div class="card list" style="margin:0">${names.map((n,i)=>`<button type="button" class="it" data-nm="${i}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer"><div>${esc(n.t)}</div><div class="v">›</div></button>`).join('')||'<div class="empty">Keine Namen erkannt.</div>'}</div>
+      <div class="row"><button type="button" class="btn ghost" id="nmTap">Zeile selbst antippen</button></div></form>`,()=>{});
+    sheet.querySelectorAll('[data-nm]').forEach(b=>b.addEventListener('click',()=>{const n=names[+b.dataset.nm];put({...rcfg(),name:n.t,ts:Date.now()},true);res(n)}));$('#nmTap').onclick=()=>res(null)});
+    if(!row)return{err:'',pick:true,wk:H.mo}}
+  const res=rosterCells(cv,{x:H.xs[0],y:row.cy},{x:H.xs[6],y:row.cy},H.xs);if(res.err)return{err:res.err,wk:H.mo};
+  msg('Kürzel werden gelesen …');await w.setParameters({tessedit_pageseg_mode:'7',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ/?'});
+  for(const k of res.cells){try{k.code=k.color==='keine'||k.color==='grün'||k.color==='rot'||k.color==='orange'?'':await cellCode(w,cv,k)}catch(e){k.code=''}}
+  await w.setParameters({tessedit_pageseg_mode:'6',tessedit_char_whitelist:''});
+  const D=rosterData(res,H.mo);D.person=row.t;D.notes=wkSel&&wkSel!==H.mo?`Woche aus dem Plan erkannt: KW ${kw(H.mo)} (nicht die ausgewählte).`:'';return{data:D}}
+function rosterForm(){const R=rcfg(),td=dstr(new Date()),wd=pdate(td).getDay(),mo=monday(td),def=(wd===0||wd>=5)?addD(mo,7):mo;
+  const wk=[-7,0,7,14,21].map(o=>addD(mo,o));
+  openSheet(`<h2>Dienstplan einlesen</h2><form class="f">
+  <p class="note">Lade den Plan hoch, z. B. das Bild aus der WhatsApp-Gruppe. Die App liest Datum und deinen Namen selbst – direkt auf deinem Handy, kostenlos, das Bild verlässt das Gerät nicht.</p>
+  <label>Welche Woche zeigt der Plan?<select name="wk">${wk.map(d=>`<option value="${d}"${d===def?' selected':''}>KW ${kw(d)} · ${pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}–${pdate(addD(d,6)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}${d===mo?' (diese Woche)':d===addD(mo,7)?' (nächste Woche)':''}</option>`).join('')}</select></label>
+  <label>Dein Name auf dem Plan<input name="nm" value="${esc(R.name||'')}" placeholder="z. B. Mustermann M." autocomplete="off"></label>
+  <label>Foto oder Screenshot<input type="file" name="foto" accept="image/*" required></label>
+  <div class="note" id="rMsg" role="status"></div>
+  ${btns('Weiter')}</form>`,(d,f)=>{const file=f.foto.files[0];if(!file)return false;const nm=(d.nm||'').trim();if(nm!==(rcfg().name||''))put({...rcfg(),name:nm,ts:Date.now()},true);
+    const msg=t=>{const el=$('#rMsg');if(el)el.textContent=t},bt=f.querySelector('button[type=submit],button:not([type])');if(bt)bt.disabled=true;
+    loadImg(file,2200).then(async cv=>{let a;try{a=await rosterAuto(cv,d.wk,msg)}catch(e){a={err:e.message||'Texterkennung fehlgeschlagen.'}}
+      if(a.data)return rosterReview(a.data,rcfg());rosterPick(cv,a.wk||d.wk);if(a.err)setTimeout(()=>{const m=$('#rMsg');if(m)m.textContent='Automatisch ging es nicht ('+a.err+') – bitte kurz selbst antippen.'},50)})
+      .catch(e=>{msg(e.message);if(bt)bt.disabled=false});return false});}
+function rosterPick(cv,wk){let z=0,pts=[],res=null;const Z=[1,1.8,2.6,3.6];
+  openSheet(`<h2>Deine Zeile antippen</h2><form class="f"><p class="note" id="rStep"><b>1.</b> Vergrößere mit ＋ und tippe in <b>deiner</b> Zeile auf das Feld für <b>Montag</b>.</p>
+  <div id="rBox" style="overflow:auto;max-height:52vh;border-radius:16px;border:1px solid var(--stroke);background:#fff;-webkit-overflow-scrolling:touch"><canvas id="rCv" style="display:block;touch-action:pan-x pan-y"></canvas></div>
+  <div class="row"><button type="button" class="btn ghost" id="rZo">−</button><button type="button" class="btn ghost" id="rZi">＋</button><button type="button" class="btn ghost" id="rRe">Neu tippen</button></div>
+  <div class="note" id="rMsg" role="status"></div>
+  <div class="row"><button type="button" class="btn ghost" data-close>Abbrechen</button><button class="btn y" id="rOk" disabled>Weiter</button></div></form>`,()=>{if(res&&res.cells)rosterReview(rosterData(res,wk),rcfg());return false});
+  const c=$('#rCv'),box=$('#rBox'),x=c.getContext('2d');c.width=cv.width;c.height=cv.height;
+  const draw=()=>{x.drawImage(cv,0,0);const r=Math.max(6,cv.width/120);x.lineWidth=Math.max(2,cv.width/450);
+    if(res&&res.cells)res.cells.forEach((k,i)=>{x.strokeStyle='#ff2d55';x.strokeRect(k.cx-k.w/2+2,k.cy-k.h/2,k.w-4,k.h);x.fillStyle='#ff2d55';x.font=`bold ${Math.round(Math.max(12,k.h*.5))}px sans-serif`;x.fillText(['Mo','Di','Mi','Do','Fr','Sa','So'][i],k.cx-k.w/2+4,k.cy-k.h/2-4)});
+    pts.forEach(p=>{x.beginPath();x.arc(p.x,p.y,r,0,7);x.fillStyle='rgba(255,149,0,.85)';x.fill();x.strokeStyle='#fff';x.stroke()})};
+  const fit=()=>{const W=box.clientWidth||330;c.style.width=Math.round(W*Z[z])+'px'};
+  const zoom=d=>{const cx=(box.scrollLeft+box.clientWidth/2)/c.clientWidth,cy=(box.scrollTop+box.clientHeight/2)/c.clientHeight;z=Math.max(0,Math.min(Z.length-1,z+d));fit();box.scrollLeft=cx*c.clientWidth-box.clientWidth/2;box.scrollTop=cy*c.clientHeight-box.clientHeight/2};
+  const step=$('#rStep'),m=$('#rMsg'),ok=$('#rOk'),reset=()=>{pts=[];res=null;ok.disabled=true;m.textContent='';step.innerHTML='<b>1.</b> Tippe in <b>deiner</b> Zeile auf das Feld für <b>Montag</b>.';draw()};
+  $('#rZi').onclick=()=>zoom(1);$('#rZo').onclick=()=>zoom(-1);$('#rRe').onclick=reset;
+  c.addEventListener('click',e=>{const r=c.getBoundingClientRect(),k=cv.width/r.width,p={x:(e.clientX-r.left)*k,y:(e.clientY-r.top)*k};
+    if(pts.length>=2)reset();pts.push(p);
+    if(pts.length===1){step.innerHTML='<b>2.</b> Jetzt in derselben Zeile auf <b>Sonntag</b> tippen.';draw();return}
+    res=rosterCells(cv,pts[0],pts[1]);draw();if(res.err){m.textContent=res.err;ok.disabled=true;pts=[pts[0]];return}
+    step.innerHTML='Passt das? Die roten Kästen sollten auf deinen 7 Tagen liegen.';m.textContent=res.cells.map((k,i)=>['Mo','Di','Mi','Do','Fr','Sa','So'][i]+': '+k.color).join(' · ');ok.disabled=false});
+  draw();setTimeout(()=>{z=1;fit()},30)}
+function rosterData(res,wk){return{person:'',period:'KW '+kw(wk),notes:'',
+  days:res.cells.map((k,i)=>({date:addD(wk,i),code:k.code||'',color:k.color,free:k.color==='grün',note:'',thumb:k.thumb,local:1}))}}
+function rosterSuggest(x,R,td){const code=String(x.code||'').trim(),hit=R.codes.find(k=>k.code.toLowerCase()===code.toLowerCase());
+  if(/orange/i.test(String(x.color||''))||pdate(x.date).getDay()===0&&!code&&(!x.local||x.color==='keine'))return{t:'Sonntag'};
+  if(x.color==='grün')return{t:'Frei'};if(x.color==='rot')return{t:'–',ask:'Rot – bitte auswählen (Urlaub, Krank …)'};
+  if(hit)return{t:hit.typ,m:hit.m};
+  if(x.local){const cm=(R.cmap||{})[x.color];if(cm)return{t:cm.typ,m:cm.m};
+    if(x.color==='blau'){const a=R.codes.find(k=>k.typ==='Arbeit');return{t:'Arbeit',m:a?a.m:null}}
+    if(x.color==='hellblau')return{t:'Gleittag'};if(x.color==='keine')return{t:'–'};
+    return{t:'–',ask:'Farbe unbekannt – bitte auswählen'}}
+  if(!code)return{t:'–'};return{t:'–',ask:'Kürzel unbekannt – bitte auswählen'}}
+function rosterReview(data,R){const td=dstr(new Date()),M=machines(),WS=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  const days=(data.days||[]).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x.date)).sort((a,b)=>a.date.localeCompare(b.date));
+  const rows=days.map((x,i)=>{const s=rosterSuggest(x,R,td),past=x.date<td,t=past?'–':s.t,a=absOn(x.date);
+    return`<div class="it rr" data-d="${x.date}"><div><b>${WS[pdate(x.date).getDay()]} ${pdate(x.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}</b><div class="s">${x.thumb?`<img src="${x.thumb}" alt="" style="height:30px;max-width:110px;border-radius:6px;vertical-align:middle;margin:4px 6px 2px 0">${esc(x.color==='keine'?'leer':x.color)}${x.code?' · '+esc(x.code):''}`:`Plan: ${esc(x.code||'leer')}${x.color&&x.color!=='keine'?' · '+esc(x.color):''}`}${a?' · jetzt: '+esc(a.typ):''}${x.note?' · '+esc(x.note):''}${s.ask&&!past?` · <b class="neg">${esc(s.ask)}</b>`:''}${past?' · vorbei':''}</div></div>
+    <div class="v" style="display:grid;gap:6px;min-width:150px"><select class="rrT" aria-label="Übernehmen als">${RTYP.map(o=>`<option${o===t?' selected':''} value="${o}">${o==='–'?'nicht ändern':o}</option>`).join('')}</select>
+    <select class="rrM" aria-label="Gerät"${t==='Arbeit'?'':' hidden'}><option value="">– Gerät –</option>${M.map(m=>`<option value="${esc(m.id)}"${(s.m||'')===m.id?' selected':''}>${esc(m.name)}</option>`).join('')}</select></div></div>`}).join('');
+  openSheet(`<h2>Dienstplan prüfen</h2><form class="f"><p class="note">${[data.person||R.name,data.period,days.length+' Tage erkannt'].filter(Boolean).map(esc).join(' · ')}. Prüf jeden Tag – übernommen wird nur, was du hier bestätigst.</p>
+  ${data.notes?`<div class="warn" style="font-weight:500">${esc(data.notes)}</div>`:''}
+  <div class="card list" style="margin:0">${rows||'<div class="empty">Keine Tage erkannt.</div>'}</div>
+  <label class="cb"><input type="checkbox" name="learn" checked> ${days.some(x=>x.local)?'Farben merken':'Neue Kürzel merken'}</label>
+  ${btns('Übernehmen')}</form>`,(d,f)=>{rosterApply(f,days,R,!!d.learn)});
+  sheet.querySelectorAll('.rrT').forEach(s=>s.addEventListener('change',()=>{s.nextElementSibling.hidden=s.value!=='Arbeit'}))}
+function rosterApply(f,days,R,learn){const by=Object.fromEntries(days.map(x=>[x.date,x])),codes=[...R.codes],cmap={...(R.cmap||{})};let n=0;const td=dstr(new Date()),wk={};
+  for(const el of f.querySelectorAll('.rr')){const d=el.dataset.d,t=el.querySelector('.rrT').value,m=el.querySelector('.rrM').value||null,x=by[d],a=absOn(d);if(t==='–')continue;
+    if(learn&&x&&x.local&&!['grün','rot','keine','orange'].includes(x.color)&&pdate(d).getDay()!==0)cmap[x.color]={typ:t,m:t==='Arbeit'?m:null};
+    if(learn&&x&&x.code&&x.color!=='grün'&&x.color!=='rot'&&!codes.some(k=>k.code.toLowerCase()===x.code.trim().toLowerCase()))codes.push({code:x.code.trim(),typ:t,m:t==='Arbeit'?m:null});
+    if(t==='Arbeit'){if(a&&a.typ==='Frei')del('a-'+d);put({id:'pl-'+d,kind:'plan',date:d,m,ts:Date.now()},true);if(m&&d===td){const r=run();if(r&&!r.m)put({...r,m},true);setCur(m)}}
+    else{if(a&&a.typ!==t)del('a-'+d);put({id:'a-'+d,kind:'abs',date:d,typ:t,half:false,ts:Date.now()},true);del('pl-'+d);
+      if(t==='Frei'){const mo=monday(d);if(!wk[mo]){wk[mo]=1;put({id:'fw-'+mo,kind:'fwk',day:d,ts:Date.now()},true)}}
+      const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d)del('run');const sa=S.get('sa-'+d);if(sa&&sa.auto)del('sa-'+d)}
+    n++}
+  if(learn)put({...R,codes,cmap,ts:Date.now()},true);
+  for(const x of days){const mo=monday(x.date);if(!wk[mo]&&zc().mod6&&days.filter(y=>monday(y.date)===mo).length>=5&&!S.get('fw-'+mo)){put({id:'fw-'+mo,kind:'fwk',day:null,ts:Date.now()},true);wk[mo]=1}}
+  render();toast(n?`${n} ${n===1?'Tag':'Tage'} aus dem Dienstplan übernommen`:'Nichts geändert')}
+function freeForm(mo){const td=dstr(new Date()),cur=freeOf(mo),c=zc();openSheet(`<h2>Freier Tag ${mo===monday(td)?'diese':'nächste'} Woche</h2><form class="f"><p class="note">KW ${kw(mo)} · ${pdate(mo).toLocaleDateString('de-DE')} bis ${pdate(addD(mo,5)).toLocaleDateString('de-DE')}. An deinem freien Tag startet keine Schicht und es kommt keine Push-Mitteilung.</p>
+  <div class="chips" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${[0,1,2,3,4,5].map(i=>{const d=addD(mo,i),h=holName(d,c);return`<button type="button" class="btn ${cur===d?'y':'ghost'} sm" data-fd="${d}"${h?' disabled title="Feiertag"':''}>${WD[i].slice(0,2)} ${pdate(d).getDate()}.${h?' 🎉':''}</button>`}).join('')}</div>
+  <div class="row"><button type="button" class="btn ghost" data-fd="none">Diese Woche keiner</button></div><div class="row"><button type="button" class="btn ghost" data-close>Später</button></div></form>`,()=>{});
+  sheet.querySelectorAll('[data-fd]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.fd;setFree(mo,v==='none'?null:v);try{localStorage.removeItem(LS+'-fwskip')}catch(e){}$('#ov').hidden=true;render();toast(v==='none'?'Diese Woche ohne freien Tag':'Frei: '+pdate(v).toLocaleDateString('de-DE',{weekday:'long'}))}));
+  sheet.querySelector('[data-close]').addEventListener('click',()=>{try{localStorage.setItem(LS+'-fwskip',dstr(new Date()))}catch(e){}})}
+function maybeFree(){const c=zc();if(!c.setup||!c.mod6||!$('#ov').hidden||!$('#auth').hidden)return;const td=dstr(new Date()),wd=pdate(td).getDay();let skip=null;try{skip=localStorage.getItem(LS+'-fwskip')}catch(e){}if(skip===td)return;
+  const mo=monday(td),nx=addD(mo,7);if(freeOf(mo)===undefined&&wd>=1&&wd<=5)return freeForm(mo);if((wd===6||wd===0)&&freeOf(nx)===undefined)return freeForm(nx)}
+function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeof me!=='undefined'&&me&&me.email;$('#drUser').textContent=u||zc().name||'Schicht · Maschine · Zeit';const v=(document.querySelector('.tab[aria-selected=true]')||{}).dataset;D.querySelectorAll('[data-nav^="tab:"]').forEach(b=>b.classList.toggle('cur',v&&b.dataset.nav==='tab:'+v.v));return}
+  if(k==='close'){drClose();return}D.hidden=true;D.querySelector('.dr').style.cssText='';D.querySelector('.drbg').style.cssText='';const td=dstr(new Date());
+  if(k.startsWith('tab:')){document.querySelector(`.tab[data-v=${k.slice(4)}]`).click();return}
+  if(k.startsWith('sec:')){document.querySelector('.tab[data-v=verlauf]').click();setTimeout(()=>{const el=$('#'+k.slice(4));if(el)el.scrollIntoView({behavior:'smooth',block:'center'})},60);return}
+  if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
+    <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
+    sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
+  ({dmg:()=>dmgList(),notif:notifView,eintritt:eintrittView,plan:()=>planView(0),pay:payView,shift:shiftsView,konto:kontoView,abs:absView,frei:()=>freeForm(monday(td)),set:zeitView,fuel:fuelView,mach:machView,tasks:tasksView,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)drClose()});
+// Wischen im Inhalt: links/rechts = nächster/vorheriger Reiter, in Unterseiten rechts = zurück
+(()=>{let g=null;const blk=t=>t.closest('input,select,textarea,canvas,.scroll,.sheet,#drawer,.tabs,[data-noswipe]');
+  document.addEventListener('touchstart',e=>{if(e.touches.length!==1||!$('#ov').hidden||!$('#drawer').hidden||!$('#auth').hidden||blk(e.target)){g=null;return}const t=e.touches[0];if(t.clientX<=30){g=null;return}g={x:t.clientX,y:t.clientY,t:Date.now()}},{passive:true});
+  document.addEventListener('touchend',e=>{if(!g)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y,dt=Date.now()-g.t;g=null;
+    if(Math.abs(dx)<70||Math.abs(dy)>Math.abs(dx)*.5||dt>700)return;
+    if(SUBV[curV]){if(dx>0)showView(SUBV[curV],-1);return}
+    const i=MAINV.indexOf(curV);if(dx<0&&i<MAINV.length-1)showView(MAINV[i+1],1);else if(dx>0&&i>0)showView(MAINV[i-1],-1);else if(dx>0&&i===0)nav('menu')},{passive:true})})();
+// Eintrittsdatum: eigener Menüpunkt, gespeichert bei den Arbeitszeiten (nicht beim Gehalt)
+function eintrittForm(){const c=zc();
+  openSheet(`<h2>Im Betrieb seit</h2><form class="f"><label>Eintrittsdatum<input type="date" name="eintritt" value="${esc(c.eintritt||'')}"></label><div class="note" id="eiHint"></div>
+  <p class="note">Wird für das Zeitkonto (vorher kein Soll), den anteiligen Urlaub im Eintrittsjahr und die Betriebszugehörigkeit genutzt.</p>${btns('Speichern')}</form>`,d=>{
+    const z=S.get('zeit')||{id:'zeit',kind:'zcfg'},e=d.eintritt||'';const n={...z,eintritt:e,ts:Date.now()};if(e&&n.start&&n.start<e)n.start=e;put(n,true);render();toast(e?'Im Betrieb seit '+pdate(e).toLocaleDateString('de-DE'):'Eintrittsdatum entfernt')});
+  const f=sheet.querySelector('form'),h=()=>{const e=f.eintritt.value,y=String(new Date().getFullYear());$('#eiHint').textContent=!e?'':e>dstr(new Date())?'Liegt in der Zukunft – vorher zählt kein Soll.':'Betriebszugehörigkeit: '+(tenure(e)||'unter 1 Monat')+(e.slice(0,4)===y?` · Urlaub ${y} anteilig: ${ulYear({...zc(),eintritt:e},y)} Tage`:'')};f.eintritt.addEventListener('input',h);h()}
+// Hintergrund sperren, solange Menü oder Fenster offen ist (iOS braucht position:fixed)
+// ohne position:fixed – das verschiebt auf iOS (PWA) alle Fenster nach oben
+(()=>{let on=false;const upd=window.lockUpd=()=>{const want=!$('#drawer').hidden||!$('#ov').hidden;if(want===on)return;on=want;document.documentElement.classList.toggle('scrlk',on)};
+  document.addEventListener('touchmove',e=>{if(!on||e.touches.length!==1)return;const sc=e.target.closest&&e.target.closest('.dr,.sheet,.scroll');if(!sc||sc.scrollHeight<=sc.clientHeight+1&&!e.target.closest('.sheet .scroll')&&!(sc.closest('.sheet')&&sc.closest('.sheet').scrollHeight>sc.closest('.sheet').clientHeight+1))e.preventDefault()},{passive:false});
+  const mo=new MutationObserver(upd);mo.observe($('#drawer'),{attributes:true,attributeFilter:['hidden']});mo.observe($('#ov'),{attributes:true,attributeFilter:['hidden']});
+  $('#drawer .drbg').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+  $('#ov').addEventListener('touchmove',e=>{if(e.target===$('#ov'))e.preventDefault()},{passive:false})})();
+// Menü: wischen zum Öffnen/Schließen, Tipp daneben schließt
+// Ziehen zum Aktualisieren (ganz oben nach unten ziehen)
+(()=>{const P=$('#ptr'),sv=P.querySelector('svg'),TH=75;let g=null,busy=false;
+  const set=(d,an)=>{const k=Math.min(1,d/TH);P.style.transition=an?'transform .25s,opacity .25s':'none';P.style.transform=`translateY(${Math.min(d,TH)*.8-20}px)`;P.style.opacity=String(k);sv.style.transform=`rotate(${k*270}deg)`};
+  document.addEventListener('touchstart',e=>{if(busy||e.touches.length!==1||window.scrollY>0||!$('#ov').hidden||!$('#drawer').hidden||!$('#auth').hidden||!$('#lock').hidden||e.target.closest('input,select,textarea,canvas,.scroll,#drawer')){g=null;return}const t=e.touches[0];g={x:t.clientX,y:t.clientY,on:false}},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
+    if(!g.on){if(Math.abs(dx)>Math.abs(dy)||dy<8||window.scrollY>0){if(Math.abs(dx)>12||dy<-8)g=null;return}g.on=true}
+    g.d=Math.max(0,(dy-8)*.55);set(g.d)},{passive:true});
+  const end=async()=>{if(!g||!g.on){g=null;return}const go=g.d>=TH;g=null;
+    if(!go){set(0,1);return}busy=true;P.classList.add('go');set(TH,1);
+    try{if(navigator.vibrate)navigator.vibrate(10);if(typeof sync==='function'&&cloudOn&&me)await Promise.race([sync(),new Promise(r=>setTimeout(r,8000))]);autoRun();render();if(typeof photoFlush==='function')photoFlush()}catch(e){}
+    setTimeout(()=>{P.classList.remove('go');set(0,1);busy=false;toast('Aktualisiert')},350)};
+  document.addEventListener('touchend',end);document.addEventListener('touchcancel',end)})();
+function drClose(){const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');if(D.hidden)return;
+  N.style.animation='none';N.style.transition='transform .2s ease-in';N.style.transform='translateX(-105%)';B.style.opacity='0';
+  setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}
+$('#drawer .drbg').addEventListener('click',drClose);
+(()=>{const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');let g=null;
+  const busy=()=>!$('#ov').hidden||!$('#auth').hidden||(document.getElementById('lock')&&!$('#lock').hidden);
+  const noSwipe=t=>t.closest('input,select,textarea,canvas,[data-noswipe],.sheet');
+  const set=x=>{const w=N.offsetWidth||300;x=Math.max(-w,Math.min(0,x));N.style.transform=`translateX(${x}px)`;B.style.opacity=String(1+x/w)};
+  document.addEventListener('touchstart',e=>{if(e.touches.length!==1){g=null;return}const t=e.touches[0];
+    if(D.hidden){if(busy()||noSwipe(e.target)||t.clientX>30){g=null;return}g={m:'open',x:t.clientX,y:t.clientY,t:Date.now(),on:0}}
+    else g={m:'close',x:t.clientX,y:t.clientY,t:Date.now(),on:0}},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+    if(!g.on){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){g=null;return}
+      if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.3)return;
+      if(g.m==='open'&&dx<0||g.m==='close'&&dx>0){g=null;return}
+      g.on=1;g.x=t.clientX;g.w=N.offsetWidth||300;if(g.m==='open'){nav('menu');N.style.animation='none'}N.style.transition='none';B.style.transition='none'}
+    e.preventDefault();const d=t.clientX-g.x;g.d=d;g.v=d/Math.max(1,Date.now()-g.t);set(g.m==='open'?d-g.w:d)},{passive:false});
+  const end=()=>{if(!g||!g.on){g=null;return}const w=g.w,d=g.d||0,fast=Math.abs(g.v||0)>.45;
+    const open=g.m==='open'?(d>w*.35||fast&&d>20):!(-d>w*.35||fast&&d<-20);g=null;
+    N.style.transition='transform .2s ease-out';B.style.transition='opacity .2s';
+    if(open){N.style.transform='translateX(0)';B.style.opacity='1';setTimeout(()=>{N.style.cssText='';B.style.cssText='';N.style.animation='none'},210)}
+    else{N.style.transform='translateX(-105%)';B.style.opacity='0';setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}};
+  document.addEventListener('touchend',end);document.addEventListener('touchcancel',end)})();
+function migSun(){if(S.get('mig-sun'))return;for(const a of all('abs'))if(a.typ==='Sonstiges'&&pdate(a.date).getDay()===0)put({...a,typ:'Sonntag',ts:Date.now()},true);put({id:'mig-sun',kind:'mig',ts:Date.now()},true)}
+function maybeSetup(){migSun();if(!zc().setup&&$('#ov').hidden&&$('#auth').hidden){zeitSet(true);return true}maybeFree();return false}
+// ----- Automatische Schicht -----
+function autoRun(){const c=zc();if(!c.setup||!c.auto||!c.sb||!c.se)return;const now=new Date(),td=dstr(now),nm=now.getHours()*60+now.getMinutes();
+  let A=S.get('auto')||{id:'auto',kind:'autost',until:addD(td,-1),runDay:''};const A0=JSON.stringify(A);
+  if(A.v!==2){const st=c.start&&c.start<td?c.start:td;A={...A,v:2,until:[addD(st,-1),addD(td,-32)].sort()[1]<A.until?[addD(st,-1),addD(td,-32)].sort()[1]:A.until}}
+  const free=d=>!sollD(d,c)||!!absOn(d),hasShift=d=>all('shift').some(e=>e.date===d),mid=d=>{const p=d&&S.get('pl-'+d);if(p&&p.m&&S.get(p.m))return p.m;const m=curM();return m?m.id:null};
+  const mk=(d,st,pz,x)=>{if(free(d)||hasShift(d))return;put({id:'sa-'+d,kind:'shift',m:mid(d),date:d,start:st||c.sb,end:c.se,pause:pz??c.sp,auto:true,note:'automatisch',...(x||{})},true)};
+  const rp=r=>r.ap?Math.round(pauseMs(r)/60000):c.sp,rx=r=>({pc:r.pc||0,m:r.m||mid(dstr(new Date(r.start)))});
+  // verpasste Tage (App war zu) nachtragen, höchstens 14 Tage zurück
+  let d0=A.until&&A.until>=addD(td,-32)?addD(A.until,1):addD(td,-31);
+  for(let d=d0;d<td;d=addD(d,1)){const r=run();if(r&&r.auto&&dstr(new Date(r.start))===d){mk(d,tstr(new Date(r.start)),rp(r),rx(r));del('run')}else if(A.runDay!==d)mk(d)}
+  if(A.until<addD(td,-1))A.until=addD(td,-1);
+  // heute
+  const r=run(),sbm=tmin(c.sb),sem=tmin(c.se),psm=c.ps?tmin(c.ps):null;
+  if(r&&r.auto&&dstr(new Date(r.start))===td&&free(td)&&!hasShift(td)){del('run');A.runDay=td;A.until=td;toast('Heute frei – automatische Schicht beendet')}
+  else if(r&&r.auto){const rd=dstr(new Date(r.start));
+    if(rd===td&&nm>=sem){mk(td,tstr(new Date(r.start)),rp(r),rx(r));del('run');A.until=td}
+    else if(rd===td&&psm!=null&&c.sp){const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);
+      if(!r.ap&&!r.ps&&nm>=psm&&nm<psm+c.sp)put({...r,ps:pst.getTime(),ap:1,apAuto:1},true);
+      else if(r.ps&&r.ap===1&&nm>=psm+c.sp)put({...r,ps:null,pm:(r.pm||0)+c.sp*60000,ap:2,apAuto:1},true);
+      else if(!r.ap&&nm>=psm+c.sp)put({...r,pm:(r.pm||0)+c.sp*60000,ap:2,apAuto:1},true)}}
+  else if(!r&&A.until<td&&A.runDay!==td&&!free(td)&&!hasShift(td)){
+    if(nm>=sem){mk(td);A.until=td}
+    else if(nm>=sbm){const st=new Date(now);st.setHours(Math.floor(sbm/60),sbm%60,0,0);A.runDay=td;let pm=0,ps=null,ap=0;if(psm!=null&&c.sp&&nm>=psm){if(nm>=psm+c.sp){pm=c.sp*60000;ap=2}else{const pst=new Date(now);pst.setHours(Math.floor(psm/60),psm%60,0,0);ps=pst.getTime();ap=1}}put({id:'run',kind:'run',m:mid(td),start:st.getTime(),pm,ps,ap,apAuto:ap?1:0,bst0:null,auto:true},true);toast('Schicht läuft automatisch seit '+c.sb)}}
+  if(JSON.stringify(A)!==A0)put({...A,ts:Date.now()},true);render()}
+// ----- Gehalt & Einstufung (Spaß-Funktion, Schätzung) -----
+// TVöD-VKA, gültig 01.05.2026–31.03.2027 (Tarifeinigung 06.04.2025, +2,8 %). Nur E 6 hinterlegt; Stufen 3–5 gerundet. Ohne Gewähr.
+const TAB={'TVöD-VKA':{bis:'2027-03-31',E6:[3240.30,3440.25,3580,3719,3856,3926.20]}};
+const STUFE_JAHRE=[1,2,3,4,5];// Laufzeit in Stufe 1..5 bis zur nächsten (§ 16 TVöD)
+const pc=()=>S.get('pay')||null,eur=n=>n.toLocaleString('de-DE',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const tabVal=(t,eg,st)=>{const T=TAB[t],row=T&&T['E'+String(eg).replace(/\D/g,'')];return row&&row[st-1]||null};
+function payStats(){const P=pc();if(!P||!P.brutto)return null;const c=zc(),I=istMap(),now=new Date(),td=dstr(now),m0=td.slice(0,8)+'01',n=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),lv=liveH();
+  let sollM=0,done=0,today=0;for(let i=0;i<n;i++){const d=addD(m0,i);let sd=sollD(d,c);if(c.mod6&&sd&&freeOf(monday(d))===undefined)sd*=5/6;sollM+=sd;if(d>td)continue;const rr=dayRow(d,c,I),ist=(I[d]||0)+(d===td?lv:0)+rr.cr,v=Math.min(ist,sd||0);done+=v;if(d===td)today=v}
+  const G=(P.brutto||0)+(P.zul||0),f=sollM?G/sollM:0,netQ=P.netto?P.netto/G:null;
+  let next=null;if(P.seit&&P.stufe&&P.stufe<6){const[y,mo]=P.seit.split('-').map(Number),dt=new Date(y,mo-1+12*STUFE_JAHRE[P.stufe-1],1),months=(dt.getFullYear()-now.getFullYear())*12+dt.getMonth()-now.getMonth();const nv=tabVal(P.tarif,P.eg,P.stufe+1);next={stufe:P.stufe+1,date:dt,months,pct:nv&&P.brutto?(nv-P.brutto)/P.brutto*100:null}}
+  return{G,pct:sollM?done/sollM*100:0,earned:done*f,today:today*f,netQ,next,P}}
+function tenure(d){if(!d)return'';const[y,m,t]=d.split('-').map(Number),n=new Date();let mo=(n.getFullYear()-y)*12+n.getMonth()-(m-1);if(n.getDate()<t)mo--;if(mo<0)return'';const J=Math.floor(mo/12),M=mo%12;return(J?J+(J===1?' Jahr':' Jahre'):'')+(J&&M?' ':'')+(M||!J?M+(M===1?' Monat':' Monate'):'')}
+function payLine(){const s=payStats();if(!s||!s.P.show)return'';const nx=s.next;
+  const nxt=nx?(nx.months<=0?`Stufe ${nx.stufe} ist erreicht – bitte in „Gehalt“ eintragen`:`Stufe ${nx.stufe} in ${nx.months} ${nx.months===1?'Monat':'Monaten'}${nx.pct?` (+${nx.pct.toLocaleString('de-DE',{maximumFractionDigits:1})} %)`:''}`):s.P.stufe>=6?'Endstufe erreicht':'';
+  return`<div class="glines"><button class="gline pay" data-pay="1"><span>💶</span><div><small>Monat ${Math.round(s.pct)} % geschafft${nxt?' · '+esc(nxt):''}</small><b class="pv">Tippen zum Anzeigen · ••••</b></div></button></div>`}
+let payT=0;function payReveal(b){const s=payStats();if(!s)return payForm();const v=b.querySelector('.pv');if(b.dataset.open){delete b.dataset.open;v.textContent='Tippen zum Anzeigen · ••••';return}
+  b.dataset.open=1;v.textContent=`ca. ${eur(s.earned)} brutto${s.netQ?' · '+eur(s.earned*s.netQ)+' netto':''} · heute +${eur(s.today*(s.netQ||1))}${s.netQ?'':' brutto'}`;clearTimeout(payT);payT=setTimeout(()=>{if(b.isConnected){delete b.dataset.open;v.textContent='Tippen zum Anzeigen · ••••'}},15000)}
+function payForm(){const P=pc()||{tarif:'TVöD-VKA',eg:'',stufe:2,seit:'',brutto:null,zul:0,netto:null,show:true};
+  openSheet(`<h2>Gehalt &amp; Einstufung</h2><form class="f"><p class="note">Nur zum Spaß und als Schätzung – keine Gehaltsabrechnung. Beträge sind auf dem Dashboard verdeckt und erscheinen erst nach Antippen.</p>
+  <label>Tarif<select name="tarif">${['TVöD-VKA','TV-V','anderer'].map(t=>`<option${P.tarif===t?' selected':''}>${t}</option>`).join('')}</select></label>
+  <div class="g2"><label>Entgeltgruppe<input name="eg" inputmode="numeric" value="${esc(P.eg)}" placeholder="z. B. 6"></label><label>Stufe<select name="stufe">${[1,2,3,4,5,6].map(i=>`<option${+P.stufe===i?' selected':''}>${i}</option>`).join('')}</select></label></div>
+  <label>In dieser Stufe seit<input type="month" name="seit" value="${esc(P.seit||'')}"></label>
+  <div class="g2"><label>Tabellenentgelt brutto €/Monat<input name="brutto" inputmode="decimal" value="${inV(P.brutto)}" placeholder="laut Abrechnung"></label><label>Feste Zulagen €/Monat<input name="zul" inputmode="decimal" value="${inV(P.zul)}"></label></div>
+  <div class="note" id="payHint"></div>
+  <label>Netto laut letzter Abrechnung (optional)<input name="netto" inputmode="decimal" value="${inV(P.netto)}" placeholder="für die Netto-Schätzung"></label>
+  <label class="cb"><input type="checkbox" name="show"${P.show!==false?' checked':''}> Auf dem Dashboard anzeigen</label>
+  <p class="note">Gezählt werden gearbeitete Stunden bis zum Tagessoll sowie Urlaub und Krank. Gleitzeit-Plus und Jahressonderzahlung zählen nicht mit. Stufenaufstieg nach § 16 TVöD (Stufe 1→2 nach 1 Jahr, 2→3 nach 2, 3→4 nach 3, 4→5 nach 4, 5→6 nach 5 Jahren).</p>${btns('Speichern')}</form>`,
+  d=>{put({id:'pay',kind:'pay',tarif:d.tarif,eg:d.eg.trim(),stufe:+d.stufe,seit:d.seit||'',brutto:num(d.brutto),zul:num(d.zul)||0,netto:num(d.netto),show:!!d.show,ts:Date.now()});toast('Gespeichert')});
+  const f=sheet.querySelector('form');if(!f.seit.value&&zc().eintritt)f.seit.value=zc().eintritt.slice(0,7);const hint=()=>{const v=tabVal(f.tarif.value,f.eg.value,+f.stufe.value),T=TAB[f.tarif.value];
+    $('#payHint').innerHTML=v?`Tabelle ${esc(f.tarif.value)} E ${esc(f.eg.value)} Stufe ${f.stufe.value}: ca. <b>${v.toLocaleString('de-DE',{minimumFractionDigits:2})} €</b> (gültig bis ${pdate(T.bis).toLocaleDateString('de-DE')}, ohne Gewähr). <button type="button" class="x" id="payUse">übernehmen</button>`:'Für diese Einstufung ist keine Tabelle hinterlegt – bitte das Tabellenentgelt von deiner Abrechnung eintragen.';
+    const u=$('#payUse');if(u)u.onclick=()=>{f.brutto.value=String(v).replace('.',',')}};
+  f.addEventListener('change',hint);f.eg.addEventListener('input',hint);hint();if(!P.brutto){const v=tabVal(P.tarif,P.eg,P.stufe);if(v)f.brutto.value=String(v).replace('.',',')}}
+function renderGreet(){const el=$('#greet');if(!el)return;const c=zc(),now=new Date(),h=now.getHours(),td=dstr(now),nm=h*60+now.getMinutes(),r=run(),nmn=c.name||(typeof me!=='undefined'&&me&&me.email?'':'');
+  const hi=h<5?'Hallo':h<11?'Guten Morgen':h<14?'Hallo':h<18?'Guten Tag':'Guten Abend',aT=absOn(td),hT=holName(td,c),tdS=all('shift').filter(e=>e.date===td),tot=tdS.reduce((x,y)=>x+shiftHours(y),0);
+  let sub='';
+  if(r&&dstr(new Date(r.start))===td){if(r.ps){const pe=c.ps&&r.apAuto?tmin(c.ps)+c.sp-nm:0;sub=`Genieß deine Pause${pe>0?` – noch ${pe} min`:''}. ☕`}
+    else{const left=tmin(c.se)-nm;sub=`Wie läuft deine Schicht? Du bist seit ${tstr(new Date(r.start))} Uhr dabei${left>0?` – noch ${hm(left/60)} h bis Feierabend um ${esc(c.se)}`:'. Feierabend war um '+esc(c.se)+' – denk an die Endkontrolle'}.`}}
+  else if(tdS.length)sub=`Feierabend! Heute ${hm(tot)} h erfasst.${pdate(td).getDay()===(c.mod6?6:5)?' Schönes Wochenende!':' Bis morgen.'}`;
+  else if(aT)sub=aT.typ==='Frei'?'Heute ist dein freier Tag – genieß ihn!':aT.typ==='Krank'?'Gute Besserung!':aT.typ==='Urlaub'?'Schönen Urlaub!':`Heute: ${esc(aT.typ)}.`;
+  else if(hT)sub=`Heute ist ${esc(hT)} – genieß den freien Tag!`;
+  else if(!sollD(td,c))sub='Heute ist kein Arbeitstag. Schönes Wochenende!';
+  else if(c.setup&&nm<tmin(c.sb))sub=`Heute geht's um ${esc(c.sb)} Uhr los.${c.auto?' Die Schicht startet automatisch.':''}`;
+  else sub='Schicht noch nicht gestartet – ein Tipp unten genügt.';
+  // Rückfrage Pause
+  let q='';const tgt=r&&r.auto&&r.apAuto&&!r.pc&&dstr(new Date(r.start))===td&&!r.ps?r:(()=>{const e=S.get('sa-'+td);return e&&e.auto&&!e.pc&&e.pause>0?e:null})();
+  if(tgt&&c.ps&&nm>=tmin(c.ps)+c.sp)q=`<div class="gq"><b>Hast du heute deine Pause gemacht?</b><div class="note" style="margin:-4px 0 8px">Eingetragen sind ${tgt.kind==='run'?Math.round(pauseMs(tgt)/60000):tgt.pause} min ab ${esc(c.ps)}.</div><div class="gb"><button class="btn y" data-pq="ja">Ja</button><button class="btn ghost" data-pq="nein">Nein</button><button class="btn ghost" data-pq="anders">Andere Zeit</button></div></div>`;
+  if(!q){const gm=machines().find(m=>(m.tasks||[]).some(t=>t.id==='greif'&&(t.wd==null||t.wd==='')&&t.mode!=='bst'));
+    if(gm)q=`<div class="gq"><b>An welchem Tag schmierst du den Greifer ab?</b><div class="note" style="margin:-4px 0 8px">${esc(gm.name)}${gm.model?' · '+esc(gm.model):''} – dann erinnert dich die App jede Woche an diesem Tag.</div><div class="gb" style="display:grid;grid-template-columns:repeat(3,1fr)">${[1,2,3,4,5,6].map(i=>`<button class="btn ghost" data-gw="${i}" data-gm="${esc(gm.id)}">${WDL[i].slice(0,2)}</button>`).join('')}</div><div class="row" style="margin-top:6px"><button class="lnk" data-gw="bst" data-gm="${esc(gm.id)}">nach Betriebsstunden</button><button class="lnk" data-gw="none" data-gm="${esc(gm.id)}">kein Greifer</button></div></div>`}
+  const nOpen=$('#todo')?$('#todo').querySelectorAll('.td').length:0;
+  const I=istMap(),lv=liveH(),istT=(I[td]||0)+lv,sollT=sollD(td,c),mo=monday(td);let wi=lv,ws=0;for(let i=0;i<7;i++){const d=addD(mo,i),rr=dayRow(d,c,I);wi+=rr.ist+rr.cr;ws+=sollD(d,c)}
+  const sal=saldo(c,I)+(lv&&!I[td]&&lv>sollT?lv-sollT:0),left=tmin(c.se)-nm,runToday=r&&dstr(new Date(r.start))===td;
+  const ende=runToday?(left>0?{b:esc(c.se),s:'noch '+hm(left/60)+' h'}:{b:'jetzt',s:'Schicht beenden'}):tdS.length?{b:esc(tdS[tdS.length-1].end),s:'erledigt'}:sollT?{b:esc(c.se),s:'geplant'}:{b:'frei',s:'heute'};
+  el.innerHTML=`<div class="greet"><h3>${hi}${nmn?', '+esc(nmn):''}</h3><p class="gsum">Dein Tag im Überblick</p>
+  <div class="gstats"><button class="gstat" data-dedit="${td}"><span>Heute</span><b class="${runToday?'y':''}">${hm(istT)}</b><small>${sollT?'von '+hm(sollT):'kein Soll'}</small></button>
+  <button class="gstat" data-z="konto"><span>Woche</span><b>${hm(wi)}</b><small>von ${hm(ws)}</small></button>
+  <button class="gstat" data-z="konto"><span>Gleitzeit</span><b class="${sal<-0.004?'neg':'pos'}">${fh(sal)}</b><small>Konto</small></button>
+  <button class="gstat" data-gto="shiftCard"><span>Feierabend</span><b>${ende.b}</b><small>${ende.s}</small></button></div>
+  ${(()=>{const M=machines(),gm=(runToday&&r.m&&S.get(r.m))||curM();if(!gm)return`<div class="glines"><button class="gline" id="addM"><span>🚜</span><div><small>Heute auf</small><b>Noch kein Gerät – jetzt anlegen</b></div></button></div>`;
+    const T=(gm.tasks||DEFAULT_TASKS).map(t=>({t,st:taskState(t,gm.id)})).sort((a,b)=>b.st.p-a.st.p),nx=T[0];
+    return`<div class="glines"><button class="gline" data-nav="sit"><span>${icon(gm)}</span><div><small>Heute auf · antippen zum Wechseln</small><b>${esc(gm.name)}${gm.model?' · '+esc(gm.model):''}</b></div></button>
+    ${nx?`<button class="gline${nx.st.due?' due':nx.st.soon?' soon':''}" ${nx.st.due?`data-todo="done" data-t="${esc(nx.t.id)}" data-m="${esc(gm.id)}"`:'data-nav="tab:wartung"'}><span>🔧</span><div><small>${nx.st.due?'Wartung fällig':nx.st.soon?'Wartung bald fällig':'Nächste Wartung'}</small><b>${esc(nx.t.name)}</b></div></button>`:''}</div>`})()}
+  ${payLine()}
+  <p>${sub}</p>
+  ${!c.name?`<div class="gname"><input id="gName" placeholder="Wie heißt du?" autocomplete="given-name" aria-label="Vorname"><button class="btn sm" data-gname="1">OK</button></div>`:''}
+  ${q}<div class="gchips">${nOpen?`<button class="gchip" data-gto="todo">${nOpen} ${nOpen===1?'Punkt':'Punkte'} offen</button>`:''}</div></div>`}
+function pauseAnswer(a){const c=zc(),td=dstr(new Date()),r=run(),e=S.get('sa-'+td),isRun=r&&r.auto&&dstr(new Date(r.start))===td;
+  if(a==='ja'){if(isRun)put({...r,pc:1});else if(e)put({...e,pc:1});toast('Danke – Pause ist eingetragen')}
+  else if(a==='nein'){if(isRun)put({...r,pm:0,ps:null,ap:2,pc:1});else if(e)put({...e,pause:0,pc:1,auto:false});const lv=isRun?liveH():e?shiftHours({...e,pause:0}):0;toast(lv>6?'Pause entfernt. Achtung: ab 6 h Arbeit sind 30 min Pause Pflicht.':'Pause entfernt')}
+  else{if(isRun)$('#editPause').click();else if(e)shiftForm({...e,pc:1})}}
+function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date());
+  const hToday=all('shift').filter(e=>e.date===td).reduce((a,e)=>a+shiftHours(e),0);
+  const sitSel=`<label class="sit">Ich sitze gerade auf<select id="runM"><option value="">– Gerät wählen –</option>${M.map(m=>`<option value="${esc(m.id)}"${r&&r.m===m.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>`;
+  const c=zc(),tdS=all('shift').filter(e=>e.date===td).sort((a,b)=>a.start.localeCompare(b.start)),aT=absOn(td),hT=holName(td,c),nm=new Date().getHours()*60+new Date().getMinutes();
+  const prog=(a,b,x)=>Math.max(0,Math.min(100,(x-a)/Math.max(1,b-a)*100)),dl=`<span class="note">${esc(pdate(td).toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'long'}))}</span>`;
+  const pmark=c.ps&&c.sp?`<u style="left:${prog(tmin(c.sb),tmin(c.se),tmin(c.ps))}%;width:${c.sp/Math.max(1,tmin(c.se)-tmin(c.sb))*100}%"></u>`:'';
+  if(r){const st=new Date(r.start),stm=st.getHours()*60+st.getMinutes(),pm=Math.round(pauseMs(r)/60000);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st${r.ps?' p':''}">${r.ps?'Pause':'Schicht läuft'}${r.auto?' · automatisch':''}</span>${dl}</div>
+    <div class="shbig" id="dashClock"></div><div class="dprog"><i style="width:${prog(stm,tmin(c.se),nm)}%"></i>${pmark}</div><div class="dpl"><span>${tstr(st)}</span><span>${esc(c.se)}</span></div>
+    <div class="tchips"><button class="tchip" id="editRun"><span>Beginn</span><b>${tstr(st)}</b></button><button class="tchip" id="editPause"><span>Pause</span><b>${pm} min</b></button><button class="tchip" id="stopChip"><span>Ende${r.auto?' (auto)':''}</span><b>${esc(c.se)}</b></button></div>
+    <div class="s note" id="dashSub"></div>${r.m?'':sitSel}
+    <div class="row"><button class="btn ${r.ps?'y':'ghost'}" id="pauseBtn">${r.ps?'Pause beenden':'Pause starten'}</button><button class="btn" id="stop">Schicht beenden</button></div>
+    <div class="row" style="margin-top:4px"><button class="lnk" id="cancelRun">Verwerfen</button><button class="lnk" data-dedit="${td}">Ganzen Tag bearbeiten</button></div>`}
+  else if(tdS.length){const e=tdS[tdS.length-1],tot=tdS.reduce((x,y)=>x+shiftHours(y),0);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st off">Schicht erledigt${e.auto?' · automatisch':''}</span>${dl}</div>
+    <div class="shbig">${hm(tot)} h</div><div class="tchips"><button class="tchip" data-eshift="${esc(tdS[0].id)}"><span>Beginn</span><b>${esc(tdS[0].start)}</b></button><button class="tchip" data-eshift="${esc(e.id)}"><span>Pause</span><b>${tdS.reduce((x,y)=>x+(y.pause||0),0)} min</b></button><button class="tchip" data-eshift="${esc(e.id)}"><span>Ende</span><b>${esc(e.end)}</b></button></div>
+    <div class="row"><button class="btn ghost" data-dedit="${td}">Tag bearbeiten</button><button class="btn ghost" id="startRun">Neue Schicht</button></div>`}
+  else{const off=aT||hT||!sollD(td,c),before=c.auto&&c.setup&&!off&&nm<tmin(c.sb);
+    $('#shiftCard').innerHTML=`<div class="shtop"><span class="st off">${off?esc(aT?(aT.typ==='Frei'?'Heute frei':aT.typ):hT||'Kein Arbeitstag'):before?'Startet automatisch um '+esc(c.sb):'Keine Schicht'}</span>${dl}</div>
+    <div class="shbig">${off?'Frei':before?esc(c.sb)+'–'+esc(c.se):'0:00 h'}</div>
+    <div class="note">${before?`Pause ab ${esc(c.ps||'–')} · ${c.sp} min. Früher angefangen? Einfach jetzt starten.`:'Ein Tipp startet die Schicht jetzt – die Uhrzeit kannst du danach ändern.'}</div>
+    <div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-dedit="${td}">Nachtragen</button></div>`}
+  renderTodo(r);
+  const al=[];for(const m of M){const dn=dmgOpen(m.id);if(dn.length)al.push(`<button type="button" class="warn" data-dmg="${esc(dn[0].id)}" style="width:100%;text-align:left;font:inherit;cursor:pointer">${esc(m.name)}: ${dn.length===1?'Schaden':dn.length+' Schäden'} noch nicht gemeldet (${dn.map(x=>esc(x.part)).join(', ')}) – antippen</button>`);const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
+  $('#alerts').innerHTML=al.join('');
+  $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep)||dmgOpen(m.id).length>0,here=r&&r.m===m.id;
+    return `<button class="tile${here?' on':''}" data-tile="${esc(m.id)}"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span><span class="s">Bst. ${b==null?'–':f1(b)}</span>
+    <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}${offDay(td)?'<span class="tag g">heute frei</span>':`<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>`}${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
+  renderGreet();tick();renderHub()}
+// ----- Übersichten: Start, Geräte, Gerät, Meine Zeit -----
+const MAINV=['start','geraete','zeit','verlauf'],SUBV={gdetail:'geraete',heute:'gdetail',woche:'gdetail',wartung:'gdetail'};
+let curV='start';
+function showView(v,dir){const prev=curV;curV=v;const main=MAINV.includes(v)?v:'geraete';
+  document.body.classList.toggle('on-start',!['heute','woche','wartung'].includes(v));document.body.classList.toggle('is-home',v==='start');
+  document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===main));
+  document.querySelectorAll('main section').forEach(s=>{s.hidden=s.id!=='v-'+v;s.classList.remove('vin')});
+  const sec=$('#v-'+v);if(sec&&prev!==v){if(dir==null)dir=MAINV.indexOf(v)>=MAINV.indexOf(prev)?1:-1;sec.style.setProperty('--vx',(dir>0?28:-28)+'px');void sec.offsetWidth;sec.classList.add('vin')}
+  if(window.lockUpd)lockUpd();window.scrollTo(0,0);renderHub()}
+const WDS=['So','Mo','Di','Mi','Do','Fr','Sa'];
+const dtile=o=>`<button type="button" class="dt${o.cls?' '+o.cls:''}${o.val==null&&!o.body?' slim':''}" ${o.attr||''}><span class="k">${o.k}<i>${o.i||'›'}</i></span>${o.val!=null?`<span class="val ${o.vc||''}">${o.val}</span>`:''}${o.body||''}${o.sub?`<span class="sub">${o.sub}</span>`:''}</button>`;
+function mStats(m){const td=dstr(new Date()),D=day(td,m.id),T=m.tasks||DEFAULT_TASKS,st=T.map(t=>({t,s:taskState(t,m.id)}));
+  const fu=all('fuel').filter(e=>mOf(e)===m.id).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||''))),fb=fu.filter(e=>e.bst!=null).sort((a,b)=>a.bst-b.bst);
+  const r=run(),wd=all('day').filter(x=>mOf(x)===m.id&&x.date>=monday(td)&&x.date<=addD(monday(td),6)).length;
+  return{b:bstOf(m.id),n:DAILY.filter(([k])=>D.chk[k]).length,due:st.filter(x=>x.s.due),next:st.filter(x=>!x.s.due).sort((a,b)=>b.s.p-a.s.p)[0],last:fu[0],cnt:fu.length,
+    avg:fb.length>1&&fb[fb.length-1].bst>fb[0].bst?fb.slice(1).reduce((s,e)=>s+(e.liter||0),0)/(fb[fb.length-1].bst-fb[0].bst):null,dmg:[...all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),...dmgOpen(m.id)],here:!!(r&&r.m===m.id),wd}}
+function mCard(m){const s=mStats(m),cm=curM();
+  return dtile({cls:'wide'+(s.dmg.length||s.due.length?' alert':'')+(s.here?' hl':''),attr:`data-gm="${esc(m.id)}"`,k:s.here?'Hier sitze ich':cm&&cm.id===m.id?'Ausgewählt':'Gerät',
+    body:`<span class="mh"><span class="ic">${icon(m)}</span><span><b>${esc(m.name)}</b><span>${esc(m.model||m.typ||'')}</span></span></span>
+    <span class="mk"><div><b>${s.b==null?'–':f1(s.b)}</b><span>Bst.</span></div><div>${offDay()?'<b>frei</b>':`<b class="${s.n===DAILY.length?'':'neg'}">${s.n}/${DAILY.length}</b>`}<span>Kontrolle heute</span></div><div><b class="${s.due.length?'neg':''}">${s.due.length?s.due.length+' fällig':'ok'}</b><span>Wartung</span></div></span>`,
+    sub:[s.last?`Zuletzt getankt ${fde(s.last.date)} · ${f1(s.last.liter)} l`:'Noch nicht getankt',s.dmg.length?'<b class="neg">Schaden offen</b>':''].filter(Boolean).join(' · ')})}
+function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=istMap();
+  document.querySelectorAll('.bkn').forEach(e=>e.textContent=cm?cm.name:'Gerät');
+  const gl=$('#gList');if(gl)gl.innerHTML=M.map(mCard).join('')+dtile({cls:'wide',attr:'data-nav="mach"',k:'Neues Gerät',i:'＋',val:'Gerät anlegen',sub:'Bagger, Radlader, Dumper …'});
+  const gd=$('#gDetail');if(gd){if(!cm)gd.innerHTML='<div class="card empty">Noch kein Gerät angelegt.</div>';else{const s=mStats(cm),id=esc(cm.id);
+    gd.innerHTML=`<div class="gtitle"><span class="ic">${icon(cm)}</span><div><b class="gn">${esc(cm.name)}</b><span>${esc(cm.model||cm.typ||'')}${s.here?' · hier sitze ich':''}</span></div></div>
+    <div class="dash">
+    ${dtile({attr:'data-hub="bst"',k:'Betriebsstunden',i:'⏱',val:s.b==null?'–':f1(s.b),sub:'antippen zum Eintragen'})}
+    ${offDay()?dtile({attr:`data-go="heute" data-gid="${id}"`,k:'Kontrolle heute',i:'☀',val:'frei',sub:'heute keine täglichen Arbeiten'}):dtile({cls:s.n===DAILY.length?'':'alert',attr:`data-go="heute" data-gid="${id}"`,k:'Kontrolle heute',i:'✓',val:`${s.n}<small>/ ${DAILY.length}</small>`,vc:s.n===DAILY.length?'pos':'',sub:s.n===DAILY.length?'alles abgehakt':'Abfahrtskontrolle & Tagesbericht'})}
+    ${dtile({cls:s.due.length?'alert':'',attr:`data-go="wartung" data-gid="${id}"`,k:'Wartung',i:'🔧',val:s.due.length?s.due.length+' fällig':'alles ok',vc:s.due.length?'neg':'',sub:s.due.length?esc(s.due.map(x=>x.t.name).join(', ')):s.next?'als Nächstes: '+esc(s.next.t.name):'keine Erinnerungen'})}
+    ${dtile({attr:`data-go="woche" data-gid="${id}"`,k:'Wochenbericht',i:'▦',val:'KW '+kw(td),sub:`${s.wd} ${s.wd===1?'Tag':'Tage'} erfasst · PDF wie Bogen`})}
+    ${dtile({attr:'data-hub="fuelv"',k:'Tanken',i:'⛽',val:s.last?f1(s.last.liter)+'<small>l</small>':'–',sub:s.last?`zuletzt ${fde(s.last.date)}${s.avg!=null?' · Ø '+f1(s.avg)+' l/Bst.':''}`:'noch nicht getankt'})}
+    ${dtile({cls:s.dmg.length?'alert':'',attr:`data-hub="dmg"`,k:'Schäden',i:'⚠',val:s.dmg.length?s.dmg.length+' offen':'keine',vc:s.dmg.length?'neg':'',sub:s.dmg.length?'noch nicht gemeldet':'mit Fotos erfassen'})}
+    ${dtile({cls:'wide',attr:`data-sitm="${id}"`,k:s.here?'Du sitzt auf diesem Gerät':'Auf dieses Gerät setzen',i:s.here?'✓':'⇄',sub:s.here?'Die laufende Schicht wird diesem Gerät zugeordnet.':'Antippen: die heutige Schicht läuft dann auf diesem Gerät.'})}
+    ${dtile({cls:'wide',attr:`data-medit="${id}"`,k:'Gerät bearbeiten',i:'✎',sub:'Name, Modell, Wartungsintervalle'})}
+    </div>`}}
+  const sal=saldo(c,I),u=urlaub(c),mo=monday(td);let wi=0,ws=0;for(let i=0;i<7;i++){const r=dayRow(addD(mo,i),c,I);wi+=r.ist+r.cr;ws+=sollD(addD(mo,i),c)}
+  const ym=td.slice(0,7),zs=zStart(c);let mi=0,mdf=0;for(let d=ym+'-01';d<=td;d=addD(d,1)){if(!kIn(d,zs,I))continue;const r=dayRow(d,c,I);mi+=r.ist;mdf+=r.diff}
+  const up=all('abs').filter(a=>a.date>=td&&!FREI(a.typ)).sort((a,b)=>a.date.localeCompare(b.date)),nx=up[0];
+  const p7=[...Array(7)].map((_,i)=>{const d=addD(td,i),a=absOn(d),pl=planOn(d),h=holName(d,c),sd=sollD(d,c);
+    const[cl,t]=a?(FREI(a.typ)?['f',a.typ==='Sonntag'?'So.':'frei']:['a',ABK[a.typ]||a.typ]):h?['f','Feiert.']:pl||sd?['w',pl&&pl.m&&S.get(pl.m)?S.get(pl.m).name:'Arbeit']:['f','frei'];
+    return`<span class="${cl}">${WDS[pdate(d).getDay()]}<b>${esc(String(t))}</b></span>`}).join('');
+  const zd=$('#zDash');if(zd){const fw=c.mod6?freeOf(mo):undefined;
+    zd.innerHTML=[dtile({attr:'data-hub="konto"',k:'Zeitkonto',i:'±',val:fh(sal),vc:sal<-0.004?'neg':'pos',sub:'Gleitzeit gesamt · Details'}),
+    dtile({attr:'data-hub="konto"',k:'Diesen Monat',i:'📅',val:hm(mi)+'<small>h</small>',sub:`${mdf>=-0.004?'Überstunden':'Minus'} ${fh(mdf)}`}),
+    dtile({attr:'data-hub="absv"',k:'Urlaub',i:'🌴',val:f1(u.rest)+'<small>Tage frei</small>',sub:nx?`nächster: ${fde(nx.date)} · ${esc(nx.typ)}`:`${f1(u.t)} genommen · ${f1(u.pl)} geplant`}),
+    dtile({attr:'data-nav="shift"',k:'Schicht nachtragen',i:'＋',val:'Eintragen',sub:'mit Überstunden-Vorschau'}),
+    dtile({cls:'wide',attr:'data-nav="plan"',k:'Dienstplan · nächste 7 Tage',i:'📷',body:`<span class="plan7">${p7}</span>`,sub:'Foto vom Plan einlesen'}),
+    c.mod6?dtile({attr:'data-nav="frei"',k:'Freier Tag',i:'☀',val:fw?WDS[pdate(fw).getDay()]+' '+pdate(fw).getDate()+'.':fw===null?'keiner':'wählen',sub:'diese Woche'}):'',
+    dtile({attr:'data-nav="set"',k:'Arbeitszeit',i:'⏱',val:f1(c.wh)+'<small>h/Woche</small>',sub:`${esc(c.sb)}–${esc(c.se)} · ${c.sp} min Pause`}),
+    dtile({attr:'data-nav="eintritt"',k:'Im Betrieb seit',i:'🏢',val:c.eintritt?pdate(c.eintritt).toLocaleDateString('de-DE',{month:'short',year:'numeric'}):'–',sub:c.eintritt?esc(tenure(c.eintritt)||'unter 1 Monat'):'Eintrittsdatum eintragen'}),
+    dtile({attr:'data-nav="pay"',k:'Gehalt',i:'💶',val:'Tarif',sub:'Einstufung, Gruppe, Stufe'})].join('')}
+  const zw=$('#zWeek'),st=$('#zeitCard .wstrip');if(zw)zw.innerHTML=(st?st.outerHTML:'')+`<p class="note" style="margin:8px 0 0">Diese Woche ${hm(wi)} von ${hm(ws)} h · Tag antippen zum Bearbeiten</p>`;
+  const sd=$('#sDash');if(sd){sd.innerHTML=[dtile({attr:'data-hub="konto"',k:'Zeitkonto',i:'±',val:fh(sal),vc:sal<-0.004?'neg':'pos',sub:`Woche ${hm(wi)} / ${hm(ws)} h`}),
+    dtile({attr:'data-hub="absv"',k:'Urlaub',i:'🌴',val:f1(u.rest)+'<small>frei</small>',sub:nx?`nächster: ${fde(nx.date)}`:'nichts geplant'}),
+    cm?mCard(cm):dtile({cls:'wide',attr:'data-nav="mach"',k:'Gerät',i:'＋',val:'Gerät anlegen'}),
+    dtile({cls:'wide',attr:'data-nav="plan"',k:'Nächste 7 Tage',i:'📷',body:`<span class="plan7">${p7}</span>`})].join('')}}
+function fuelView(){const m=curM();if(!m)return machForm();const s=mStats(m),fu=all('fuel').filter(e=>mOf(e)===m.id).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||'')));
+  openSheet(`<h2>Tanken · ${esc(m.name)}</h2><form class="f"><div class="zs"><div><span>Zuletzt</span><b>${s.last?f1(s.last.liter)+' l':'–'}</b></div><div><span>Ø l/Bst.</span><b>${s.avg!=null?f1(s.avg):'–'}</b></div><div><span>Tankungen</span><b>${s.cnt}</b></div></div>
+  <div class="card list" style="margin:0">${fu.slice(0,30).map(e=>`<div class="it"><div>${esc(fde(e.date))} ${esc(e.time||'')}<div class="s">${e.bst!=null?'bei '+f1(e.bst)+' Bst.':''}${e.note?' · '+esc(e.note):''}</div></div><div class="v">HVO ${f1(e.liter)} l${e.adblue?`<br>AdBlue ${f1(e.adblue)} l`:''}</div></div>`).join('')||'<div class="empty">Noch nicht getankt.</div>'}</div>
+  <div class="row"><button type="button" class="btn y" id="fvAdd">⛽ Tanken eintragen</button></div></form>`,()=>{});$('#fvAdd').onclick=fuelForm}
+function absView(){const c=zc(),u=urlaub(c),td=dstr(new Date()),y=td.slice(0,4),L=all('abs').filter(a=>a.date>=y+'-01-01'&&!FREI(a.typ)).sort((a,b)=>a.date.localeCompare(b.date));
+  const fut=L.filter(a=>a.date>=td),past=L.filter(a=>a.date<td).reverse().slice(0,15);
+  const row=a=>`<div class="it"><div>${esc(fde(a.date))}<div class="s">${esc(a.typ)}${a.half?' · halber Tag':''}</div></div><div class="v"><button type="button" class="x" data-avdel="${esc(a.date)}">entfernen</button></div></div>`;
+  openSheet(`<h2>Urlaub & Abwesenheit</h2><form class="f"><div class="zs"><div><span>Anspruch ${y}</span><b>${f1(u.ul+(c.rest||0))}</b></div><div><span>Genommen</span><b>${f1(u.t)}</b></div><div><span>Noch frei</span><b class="pos">${f1(u.rest)}</b></div></div>
+  <h3>Geplant</h3><div class="card list" style="margin:0">${fut.map(row).join('')||'<div class="empty">Nichts geplant.</div>'}</div>
+  ${past.length?`<h3>Vergangen</h3><div class="card list" style="margin:0">${past.map(row).join('')}</div>`:''}
+  <div class="row"><button type="button" class="btn y" id="avAdd">＋ Urlaub / Abwesenheit eintragen</button></div></form>`,()=>{});
+  $('#avAdd').onclick=()=>absForm();sheet.querySelectorAll('[data-avdel]').forEach(b=>b.addEventListener('click',()=>{const d=b.dataset.avdel,o=S.get('a-'+d);del('a-'+d);render();absView();toast('Entfernt',()=>{put(o,true);render()})}))}
+// ----- Übersichten für die Menüpunkte -----
+const ovRow=(l,v,attr)=>`<div class="it"${attr||''}><div>${l}</div><div class="v">${v}</div></div>`;
+function shiftsView(){const c=zc(),I=istMap(),td=dstr(new Date()),mo=monday(td);let wi=0,ws=0;for(let i=0;i<7;i++){const r=dayRow(addD(mo,i),c,I);wi+=r.ist+r.cr;ws+=sollD(addD(mo,i),c)}
+  const from=addD(td,-27),L=all('shift').filter(e=>e.date>=from&&e.date<=td).sort((a,b)=>(b.date+b.start).localeCompare(a.date+a.start));
+  const by={};for(const e of L)(by[e.date]=by[e.date]||[]).push(e);
+  const rows=Object.keys(by).sort().reverse().map(d=>{const r=dayRow(d,c,I);return`<button type="button" class="it" data-dedit="${d}" style="width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer"><div>${esc(fde(d))}<div class="s">${by[d].sort((a,b)=>a.start.localeCompare(b.start)).map(e=>esc(e.start+'–'+e.end)+(e.m?' · '+esc(mName(e.m)):'')+(e.auto?' · auto':'')).join('\n')}</div></div><div class="v">${hm(r.ist)} h<br><span class="${r.diff<-0.004?'neg':'pos'}" style="font-weight:500">${fh(r.diff)}</span></div></button>`}).join('');
+  openSheet(`<h2>Schichten</h2><form class="f"><div class="zs"><div><span>Diese Woche</span><b>${hm(wi)}</b></div><div><span>Soll Woche</span><b>${hm(ws)}</b></div><div><span>Gleitzeit</span><b class="${saldo(c,I)<-0.004?'neg':'pos'}">${fh(saldo(c,I))}</b></div></div>
+  <h3>Letzte 4 Wochen</h3><div class="card list" style="margin:0">${rows||'<div class="empty">Noch keine Schichten in den letzten 4 Wochen.</div>'}</div>
+  <p class="note">Tag antippen zum Ansehen oder Ändern.</p>
+  <div class="row"><button type="button" class="btn y" id="svAdd">＋ Schicht nachtragen</button><button type="button" class="btn ghost" id="svK">Zeitkonto</button></div></form>`,()=>{});
+  $('#svAdd').onclick=()=>shiftForm({add:1,date:td,start:c.sb,end:c.se,pause:c.sp,m:(curM()||{}).id});$('#svK').onclick=kontoView}
+let pvOff=0;
+function planView(off){if(off!=null)pvOff=off;const c=zc(),I=istMap(),td=dstr(new Date()),mo0=addD(monday(td),7*pvOff),WS=['Mo','Di','Mi','Do','Fr','Sa','So'];
+  const P=all('plan'),A=all('abs');
+  const last=[...P.map(x=>x.date),...A.map(x=>x.date)].filter(d=>d>=td).sort().pop();
+  const nW=Math.max(2,Math.min(6,last?Math.floor((pdate(monday(last))-pdate(mo0))/6048e5)+1:2));
+  const cell=d=>{const a=absOn(d),pl=planOn(d),h=holName(d,c),ist=I[d]||0,isT=d===td,sd=sollD(d,c);
+    let t,cl;if(a){t=a.typ==='Frei'?'frei':ABK[a.typ]||a.typ;cl=FREI(a.typ)?'f':'a'}else if(h){t='Feiert.';cl='f'}else if(pl){t=pl.m&&S.get(pl.m)?S.get(pl.m).name:'Arbeit';cl='w'}else if(sd){t='Arbeit';cl='w o'}else{t='–';cl='f'}
+    return`<button type="button" class="pc ${cl}${isT?' t':''}${d<td?' past':''}" data-dedit="${d}"><small>${WS[(pdate(d).getDay()+6)%7]} ${pdate(d).getDate()}.</small><b>${esc(t)}</b>${ist?`<small>${hm(ist)} h</small>`:''}</button>`};
+  let weeks='';for(let w=0;w<nW;w++){const mo=addD(mo0,7*w),kw=isoWeek(mo);weeks+=`<h3>KW ${kw} · ${pdate(mo).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}–${pdate(addD(mo,6)).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})}${w===0&&pvOff===0?' · diese Woche':''}</h3><div class="pgrid">${[0,1,2,3,4,5,6].map(i=>cell(addD(mo,i))).join('')}</div>`}
+  const fut=[...Array(60)].map((_,i)=>addD(td,i+1));const nxW=fut.find(d=>planOn(d)||(!absOn(d)&&sollD(d,c))),nxF=fut.find(d=>{const a=absOn(d);return a&&a.typ!=='Krank'||!sollD(d,c)&&!planOn(d)});
+  const gl=A.filter(a=>a.date>=td&&a.typ==='Gleittag').length,ul=A.filter(a=>a.date>=td&&a.typ==='Urlaub').length;
+  const imp=P.length||A.some(a=>a.typ==='Sonntag');
+  openSheet(`<div class="daynav" style="margin:0"><button type="button" class="btn ghost sm" data-pw="-1" aria-label="Früher">‹</button><h2 style="margin:0;text-align:center">Dienstplan</h2><button type="button" class="btn ghost sm" data-pw="1" aria-label="Später">›</button></div>
+  <form class="f"><div class="zs"><div><span>Nächster Arbeitstag</span><b style="font-size:18px">${nxW?esc(fde(nxW).slice(0,10)):'–'}</b><small>${nxW&&planOn(nxW)&&planOn(nxW).m?esc(mName(planOn(nxW).m)):''}</small></div><div><span>Nächster freier Tag</span><b style="font-size:18px">${nxF?esc(fde(nxF).slice(0,10)):'–'}</b></div><div><span>Geplant</span><b style="font-size:18px">${ul} U · ${gl} G</b><small>Urlaub · Gleittage</small></div></div>
+  ${imp?'':'<div class="note">Noch kein Dienstplan übernommen – lade ein Foto hoch, dann siehst du ihn hier.</div>'}
+  ${weeks}
+  <div class="plg"><span class="pc w"></span>Arbeit <span class="pc f"></span>frei / Sonntag <span class="pc a"></span>Urlaub, Gleittag, Krank</div>
+  <div class="row"><button type="button" class="btn y" id="pvFoto">📷 Neuen Dienstplan per Foto</button>${pvOff?'<button type="button" class="btn ghost" data-pw="0">Heute</button>':''}</div></form>`,()=>{});
+  $('#pvFoto').onclick=rosterForm;sheet.querySelectorAll('[data-pw]').forEach(b=>b.addEventListener('click',()=>planView(+b.dataset.pw===0?0:pvOff+(+b.dataset.pw))))}
+function isoWeek(s){const d=pdate(s);d.setDate(d.getDate()+3-(d.getDay()+6)%7);const w1=new Date(d.getFullYear(),0,4);return 1+Math.round(((d-w1)/864e5-3+(w1.getDay()+6)%7)/7)}
+function zeitView(){const c=zc(),WD=['So','Mo','Di','Mi','Do','Fr','Sa'],days=c.mod6?'Mo–Sa, 1 Tag frei/Woche':[1,2,3,4,5,6,0].filter(d=>c.days.includes(d)).map(d=>WD[d]).join(', ');
+  openSheet(`<h2>Arbeitszeit</h2><form class="f"><div class="zs"><div><span>Vertrag</span><b>${f1(c.wh)} h</b><small>pro Woche</small></div><div><span>Soll pro Tag</span><b>${hm(perDay(c))}</b></div><div><span>Arbeitstage</span><b>${c.mod6?5:c.days.length}</b><small>pro Woche</small></div></div>
+  <div class="card list" style="margin:0">${ovRow('Arbeitstage',esc(days))}${ovRow('Kommen / Gehen',esc((c.sb||'–')+' – '+(c.se||'–')))}${ovRow('Pause',`${c.sp||0} min${c.ps?' ab '+esc(c.ps):''}`)}${ovRow('Automatische Schicht',c.auto?'an':'aus')}${ovRow('Feiertage',c.fs==='NRW'?'NRW':'keine')}${ovRow('Zeitkonto ab',c.start?esc(fde(c.start)):'erste Schicht')}${ovRow('Startsaldo',fh(c.s0||0)+' h')}</div>
+  <div class="row"><button type="button" class="btn y" id="zvEd">Bearbeiten</button><button type="button" class="btn ghost" id="zvK">Zeitkonto</button></div></form>`,()=>{});
+  $('#zvEd').onclick=()=>zeitSet();$('#zvK').onclick=kontoView}
+function eintrittView(){const c=zc(),e=c.eintritt;if(!e)return eintrittForm();const y=String(new Date().getFullYear()),s=payStats(),P=pc();
+  openSheet(`<h2>Im Betrieb seit</h2><form class="f"><div class="zs"><div><span>Eintritt</span><b style="font-size:18px">${esc(pdate(e).toLocaleDateString('de-DE'))}</b></div><div><span>Dabei seit</span><b style="font-size:18px">${esc(tenure(e)||'unter 1 Monat')}</b></div><div><span>Urlaub ${y}</span><b>${f1(ulYear(c,y))}</b><small>Tage${e.slice(0,4)===y?' (anteilig)':''}</small></div></div>
+  <div class="card list" style="margin:0">${ovRow('Zeitkonto zählt Soll ab',esc(pdate(e).toLocaleDateString('de-DE')))}${P&&P.eg?ovRow('Einstufung',`E ${esc(P.eg)} · Stufe ${P.stufe}`):''}${s&&s.next?ovRow('Nächste Stufe',s.next.months<=0?`Stufe ${s.next.stufe} erreicht`:`Stufe ${s.next.stufe} in ${s.next.months} ${s.next.months===1?'Monat':'Monaten'}`):''}</div>
+  <div class="row"><button type="button" class="btn y" id="evEd">Bearbeiten</button></div></form>`,()=>{});$('#evEd').onclick=eintrittForm}
+function payView(){const P=pc(),s=payStats();if(!P||!P.brutto||!s)return payForm();const nx=s.next;
+  openSheet(`<h2>Gehalt &amp; Einstufung</h2><form class="f"><div class="zs"><div><span>Einstufung</span><b>${P.eg?'E '+esc(P.eg):'–'}</b><small>Stufe ${P.stufe} · ${esc(P.tarif)}</small></div><div><span>Monat geschafft</span><b>${Math.round(s.pct)} %</b></div><div><span>Nächste Stufe</span><b>${nx?(nx.months<=0?'jetzt':nx.months+' M.'):P.stufe>=6?'Ende':'–'}</b><small>${nx?'Stufe '+nx.stufe+(nx.pct?` · +${nx.pct.toLocaleString('de-DE',{maximumFractionDigits:1})} %`:''):''}</small></div></div>
+  <button type="button" class="card" id="pvShow" style="width:100%;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer"><b>Beträge anzeigen</b><div class="s note" id="pvAmt" style="margin:4px 0 0">Tippen zum Anzeigen · ••••</div></button>
+  <p class="note">Schätzung, keine Gehaltsabrechnung. Beträge verschwinden nach 15 Sekunden wieder.</p>
+  <div class="row"><button type="button" class="btn y" id="pyEd">Bearbeiten</button></div></form>`,()=>{});
+  $('#pyEd').onclick=payForm;let tm=0;$('#pvShow').onclick=()=>{const v=$('#pvAmt');if(v.dataset.o){delete v.dataset.o;v.textContent='Tippen zum Anzeigen · ••••';return}v.dataset.o=1;
+    v.innerHTML=`Tabelle + Zulagen: <b>${eur(s.G)}</b> brutto/Monat${s.netQ?` · ca. ${eur(s.G*s.netQ)} netto`:''}<br>Bisher diesen Monat: <b>${eur(s.earned)}</b> brutto${s.netQ?` · ${eur(s.earned*s.netQ)} netto`:''}<br>Heute: +${eur(s.today*(s.netQ||1))}${s.netQ?' netto':' brutto'}`;clearTimeout(tm);tm=setTimeout(()=>{if(v.isConnected){delete v.dataset.o;v.textContent='Tippen zum Anzeigen · ••••'}},15000)}}
+function machView(){const M=machines();if(!M.length)return machForm();
+  openSheet(`<h2>Meine Geräte</h2><form class="f"><div class="card list" style="margin:0">${M.map(m=>{const s=mStats(m);return`<div class="it"><div><b>${esc(m.name)}</b>${s.here?' <span class="pos" style="font-size:13px">· du sitzt drauf</span>':''}<div class="s">${esc(m.model||m.typ||'')}${s.b!=null?' · '+f1(s.b)+' Bst.':''}${s.due.length?` · <span class="neg">${s.due.length} fällig</span>`:' · Wartung ok'}${s.dmg.length?` · <span class="neg">${s.dmg.length} Schaden</span>`:''}</div></div><div class="v" style="display:grid;gap:6px"><button type="button" class="btn ghost sm" data-mvo="${esc(m.id)}">Öffnen</button><button type="button" class="btn ghost sm" data-mve="${esc(m.id)}">Bearbeiten</button></div></div>`}).join('')}</div>
+  <div class="row"><button type="button" class="btn y" id="mvAdd">＋ Gerät hinzufügen</button></div></form>`,()=>{});
+  $('#mvAdd').onclick=()=>machForm();sheet.querySelectorAll('[data-mve]').forEach(b=>b.addEventListener('click',()=>machForm(b.dataset.mve)));
+  sheet.querySelectorAll('[data-mvo]').forEach(b=>b.addEventListener('click',()=>{closeSheet();setCur(b.dataset.mvo);showView('gdetail',1)}))}
+function tasksView(){const m=curM();if(!m)return machForm();const st=tasks().map(t=>({t,s:taskState(t,m.id)})).sort((a,b)=>b.s.p-a.s.p);
+  openSheet(`<h2>Wartung · ${esc(m.name)}</h2><form class="f"><div class="zs"><div><span>Fällig</span><b class="${st.some(x=>x.s.due)?'neg':'pos'}">${st.filter(x=>x.s.due).length}</b></div><div><span>Intervalle</span><b>${st.length}</b></div><div><span>Betriebsstd.</span><b>${bstOf(m.id)!=null?f1(bstOf(m.id)):'–'}</b></div></div>
+  <div class="card list" style="margin:0">${st.map(({t,s})=>`<div class="it"><div><b>${esc(t.name)}</b><div class="s">${esc(s.txt||'')}</div><div style="height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(Math.min(1,s.p||0)*100)}%;background:${s.due?'var(--red)':s.p>.8?'var(--y)':'var(--ok)'}"></div></div></div><div class="v">${s.due?'<span class="neg">fällig</span>':s.p!=null?Math.round(s.p*100)+' %':''}</div></div>`).join('')||'<div class="empty">Keine Intervalle.</div>'}</div>
+  <div class="row"><button type="button" class="btn y" id="tvEd">Intervalle bearbeiten</button>${machines().length>1?'<button type="button" class="btn ghost" id="tvM">Anderes Gerät</button>':''}</div></form>`,()=>{});
+  $('#tvEd').onclick=tasksForm;const o=$('#tvM');if(o)o.onclick=machView}
+// ----- Schäden mit Fotos -----
+// Fotos: komprimiert im Handy (IndexedDB), Upload in den privaten Speicher, sobald online. Pfad: <user_id>/<foto-id>
+const PDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('schichtwerk-fotos',1);r.onupgradeneeded=()=>{r.result.createObjectStore('f');r.result.createObjectStore('q')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=(st,mode,fn)=>db().then(d=>new Promise((res,rej)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+  return{get:k=>tx('f','readonly',s=>s.get(k)),put:(k,v)=>tx('f','readwrite',s=>s.put(v,k)),del:k=>tx('f','readwrite',s=>s.delete(k)),
+    qAll:()=>tx('q','readonly',s=>s.getAllKeys()),qAdd:k=>tx('q','readwrite',s=>s.put(1,k)),qDel:k=>tx('q','readwrite',s=>s.delete(k))}})();
+const PURL={};
+async function photoUrl(pid){if(PURL[pid])return PURL[pid];let b=null;try{b=await PDB.get(pid)}catch(e){}
+  if(!b&&cloudOn&&me&&online()){const{data}=await sb.storage.from('fotos').download(me.id+'/'+pid);if(data){b=data;PDB.put(pid,b).catch(()=>{})}}
+  return b?(PURL[pid]=URL.createObjectURL(b)):null}
+async function photoAdd(file){const cv=await loadImg(file,1600),b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.74)),pid='p'+nid()+'.jpg';await PDB.put(pid,b);await PDB.qAdd(pid);return pid}
+async function photoDel(pid){try{await PDB.del(pid);await PDB.qDel(pid);await PDB.qAdd('x:'+pid)}catch(e){}photoFlush()}
+let pfBusy=false;
+async function photoFlush(){if(pfBusy||!cloudOn||!me||!online()||!navigator.onLine)return;pfBusy=true;
+  try{for(const k of await PDB.qAll()){if(k.startsWith('x:')){const{error}=await sb.storage.from('fotos').remove([me.id+'/'+k.slice(2)]);if(!error)await PDB.qDel(k);continue}
+      const b=await PDB.get(k);if(!b){await PDB.qDel(k);continue}const{error}=await sb.storage.from('fotos').upload(me.id+'/'+k,b,{contentType:'image/jpeg',upsert:false});if(!error||/exist|duplicate/i.test(error.message||'')||error.statusCode==='409')await PDB.qDel(k);else console.warn(error)}}
+  catch(e){console.warn(e)}finally{pfBusy=false}}
+function fillPhotos(root){(root||document).querySelectorAll('img[data-pid]:not([src])').forEach(async im=>{const u=await photoUrl(im.dataset.pid);if(u)im.src=u;else im.alt='Foto wird geladen, sobald du online bist'})}
+const DPARTS=['Ketten / Laufwerk','Reifen','Hydraulik / Schläuche','Motor','Ausleger / Stiel','Anbaugerät / Greifer','Kabine / Scheiben','Elektrik / Licht','Sonstiges'];
+const DSEV=[['leicht','leicht – weiterarbeiten möglich'],['mittel','mittel – bald reparieren'],['steht','Stillstand – Gerät steht']];
+const DST={offen:'offen',gemeldet:'gemeldet',erledigt:'erledigt'};
+const dmgs=mid=>all('dmg').filter(d=>!mid||d.m===mid).sort((a,b)=>(b.date+(b.ts||'')).localeCompare(a.date+(a.ts||'')));
+const dmgOpen=mid=>dmgs(mid).filter(d=>d.st==='offen');
+const sevTxt=s=>(DSEV.find(x=>x[0]===s)||['',''])[1].split(' – ')[0]||'';
+function dmgForm(id,mid){const o=id?S.get(id):null,M=machines(),m0=o?o.m:(mid||(curM()||{}).id),td=dstr(new Date());if(!M.length)return machForm();let ph=[...(o&&o.photos||[])];const added=[];
+  openSheet(`<h2>${o?'Schaden bearbeiten':'Schaden erfassen'}</h2><form class="f">
+  <div class="g2"><label>Gerät<select name="m">${M.map(m=>`<option value="${esc(m.id)}"${m.id===m0?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${o?o.date:td}" required></label></div>
+  <div class="g2"><label>Bauteil<select name="part">${DPARTS.map(p=>`<option${o&&o.part===p?' selected':''}>${p}</option>`).join('')}</select></label><label>Bst.<input name="bst" inputmode="decimal" value="${inV(o?o.bst:bstOf(m0))}"></label></div>
+  <label>Wie schlimm?<select name="sev">${DSEV.map(([k,l])=>`<option value="${k}"${(o?o.sev:'leicht')===k?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label>Was ist passiert?<textarea name="note" required placeholder="z. B. Hydraulikschlauch am Stiel undicht, tropft">${esc(o?o.note:'')}</textarea></label>
+  <h3>Fotos</h3><div class="phg" id="dPh"></div>
+  <label class="btn ghost" style="text-align:center;cursor:pointer">📷 Foto aufnehmen oder auswählen<input type="file" accept="image/*" multiple id="dPhIn" hidden></label>
+  <div class="note" id="dMsg"></div>${btns(o?'Speichern':'Schaden speichern')}</form>`,
+  d=>{const e={...(o||{}),id:o?o.id:'dm-'+nid(),kind:'dmg',m:d.m,date:d.date,part:d.part,sev:d.sev,note:(d.note||'').trim(),bst:num(d.bst),photos:ph,st:o?o.st:'offen',ts:Date.now()};
+    (o&&o.photos||[]).filter(p=>!ph.includes(p)).forEach(photoDel);put(e);photoFlush();setTimeout(()=>dmgDetail(e.id),0);toast(o?'Gespeichert':'Schaden gespeichert – jetzt melden')});
+  const box=$('#dPh'),draw=()=>{box.innerHTML=ph.map((p,i)=>`<div class="ph"><img data-pid="${esc(p)}" alt="Foto ${i+1}"><button type="button" class="phx" data-rm="${i}" aria-label="Foto entfernen">✕</button></div>`).join('')||'<div class="note" style="grid-column:1/-1;margin:0">Noch kein Foto – am besten Übersicht und Nahaufnahme.</div>';fillPhotos(box)};
+  box.addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const p=ph.splice(+b.dataset.rm,1)[0];if(added.includes(p))photoDel(p);draw()});
+  $('#dPhIn').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';const msg=$('#dMsg');msg.textContent=`${fs.length} Foto(s) werden verkleinert …`;
+    for(const f of fs){try{const p=await photoAdd(f);ph.push(p);added.push(p)}catch(x){msg.textContent='Foto konnte nicht gelesen werden.'}}msg.textContent='';draw()});
+  draw()}
+function dmgShareText(d){const m=S.get(d.m)||{};return[`Schaden: ${m.name||''}${m.model?' ('+m.model+')':''}`,`Datum: ${pdate(d.date).toLocaleDateString('de-DE')}`,d.bst!=null?`Bst.: ${f1(d.bst)}`:'',`Bauteil: ${d.part}`,`Schwere: ${sevTxt(d.sev)}`,'',d.note,'',`Gemeldet von: ${(day(d.date,d.m)||{}).drv||drv||zc().name||''}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim()}
+async function dmgShare(d){const files=[];for(const p of d.photos||[]){try{let b=await PDB.get(p);if(!b&&cloudOn&&me){const r=await sb.storage.from('fotos').download(me.id+'/'+p);b=r.data}if(b)files.push(new File([b],p,{type:'image/jpeg'}))}catch(e){}}
+  const data={title:'Schaden '+mName(d.m),text:dmgShareText(d)};
+  try{if(files.length&&navigator.canShare&&navigator.canShare({files}))await navigator.share({...data,files});else if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(data.text);toast('Text kopiert – Fotos bitte einzeln anhängen')}
+    if(d.st==='offen'){put({...d,st:'gemeldet',repAt:Date.now()});toast('Als gemeldet markiert',()=>put(d))}dmgDetail(d.id)}catch(e){if(e&&e.name!=='AbortError')toast('Teilen nicht möglich')}}
+function dmgDetail(id){const d=S.get(id);if(!d)return;const m=S.get(d.m)||{};
+  openSheet(`<h2>${esc(d.part)} · ${esc(m.name||'')}</h2><form class="f">
+  <div class="zs"><div><span>Status</span><b class="${d.st==='offen'?'neg':d.st==='erledigt'?'pos':''}" style="font-size:20px">${DST[d.st]}</b></div><div><span>Schwere</span><b style="font-size:20px" class="${d.sev==='steht'?'neg':''}">${esc(sevTxt(d.sev))}</b></div><div><span>Datum</span><b style="font-size:20px">${esc(pdate(d.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))}</b><small>${d.bst!=null?f1(d.bst)+' Bst.':''}</small></div></div>
+  <div class="card" style="margin:0;white-space:pre-line">${esc(d.note)}</div>
+  ${(d.photos||[]).length?`<div class="phg big">${d.photos.map((p,i)=>`<button type="button" class="ph" data-big="${esc(p)}"><img data-pid="${esc(p)}" alt="Foto ${i+1}"></button>`).join('')}</div>`:'<div class="note">Keine Fotos.</div>'}
+  ${d.repAt?`<div class="note">Gemeldet am ${new Date(d.repAt).toLocaleDateString('de-DE')}${d.doneAt?' · erledigt am '+new Date(d.doneAt).toLocaleDateString('de-DE'):''}</div>`:''}
+  <div class="row"><button type="button" class="btn y" id="dmS">📤 ${d.st==='offen'?'Melden (WhatsApp, Mail …)':'Nochmal teilen'}</button></div>
+  <div class="row">${d.st==='offen'?'<button type="button" class="btn ghost" data-st="gemeldet">Ist gemeldet</button>':''}${d.st!=='erledigt'?'<button type="button" class="btn ghost" data-st="erledigt">Repariert</button>':'<button type="button" class="btn ghost" data-st="offen">Wieder offen</button>'}</div>
+  <div class="row"><button type="button" class="btn ghost" id="dmE">Bearbeiten</button><button type="button" class="btn ghost" id="dmD">Löschen</button></div>
+  <div class="lnks"><button type="button" class="x" id="dmL">‹ Alle Schäden ${esc(m.name||'')}</button></div></form>`,()=>{});
+  fillPhotos(sheet);$('#dmS').onclick=()=>dmgShare(d);$('#dmE').onclick=()=>dmgForm(d.id);$('#dmL').onclick=()=>dmgList(d.m);
+  $('#dmD').onclick=()=>{if(!confirm('Schaden mit allen Fotos löschen?'))return;(d.photos||[]).forEach(photoDel);del(d.id);dmgList(d.m);toast('Schaden gelöscht')};
+  sheet.querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{const st=b.dataset.st;put({...d,st,repAt:st!=='offen'?(d.repAt||Date.now()):d.repAt,doneAt:st==='erledigt'?Date.now():null});dmgDetail(d.id)}));
+  sheet.querySelectorAll('[data-big]').forEach(b=>b.addEventListener('click',async()=>{const u=await photoUrl(b.dataset.big);if(!u)return;const v=document.createElement('div');v.className='phv';v.innerHTML=`<img src="${u}" alt=""><button type="button" class="shx" aria-label="Schließen">✕</button>`;v.onclick=()=>v.remove();document.body.appendChild(v)}))}
+function dmgList(mid){const m=mid?S.get(mid):curM();if(!m)return machForm();const L=dmgs(m.id),leg=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);
+  const row=d=>`<button type="button" class="it dmr" data-dm="${esc(d.id)}"><div class="dth">${(d.photos||[]).length?`<img data-pid="${esc(d.photos[0])}" alt="">`:'⚠'}</div><div style="flex:1;min-width:0"><b>${esc(d.part)}</b> <span class="pill ${d.st}">${DST[d.st]}</span><div class="s">${esc(fde(d.date))}${d.sev==='steht'?' · <b class="neg">Stillstand</b>':''} · ${esc(d.note.slice(0,70))}</div></div></button>`;
+  openSheet(`<h2>Schäden · ${esc(m.name)}</h2><form class="f"><div class="zs"><div><span>Offen</span><b class="${L.some(d=>d.st==='offen')||leg.length?'neg':''}">${L.filter(d=>d.st==='offen').length+leg.length}</b></div><div><span>Gemeldet</span><b>${L.filter(d=>d.st==='gemeldet').length}</b><small>noch nicht repariert</small></div><div><span>Erledigt</span><b class="pos">${L.filter(d=>d.st==='erledigt').length}</b></div></div>
+  <div class="card list" style="margin:0">${L.filter(d=>d.st!=='erledigt').map(row).join('')||'<div class="empty">Keine offenen Schäden.</div>'}</div>
+  ${leg.length?`<h3>Aus dem Tagesbericht, noch nicht gemeldet</h3><div class="card list" style="margin:0">${leg.map(x=>`<div class="it"><div>${esc(fde(x.date))}<div class="s">${esc(x.note||'')}</div></div><div class="v"><button type="button" class="btn ghost sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button></div></div>`).join('')}</div>`:''}
+  ${L.some(d=>d.st==='erledigt')?`<h3>Erledigt</h3><div class="card list" style="margin:0">${L.filter(d=>d.st==='erledigt').slice(0,20).map(row).join('')}</div>`:''}
+  <div class="row"><button type="button" class="btn y" id="dlA">＋ Schaden erfassen</button>${machines().length>1?'<button type="button" class="btn ghost" id="dlM">Anderes Gerät</button>':''}</div></form>`,()=>{});
+  fillPhotos(sheet);$('#dlA').onclick=()=>dmgForm(null,m.id);const o=$('#dlM');if(o)o.onclick=()=>{openSheet(`<h2>Welches Gerät?</h2><form class="f"><div class="card list" style="margin:0">${machines().map(x=>`<button type="button" class="it dmr" data-dlm="${esc(x.id)}"><div style="flex:1">${esc(x.name)}</div><div class="v">${dmgOpen(x.id).length?'<span class="neg">'+dmgOpen(x.id).length+' offen</span>':'›'}</div></button>`).join('')}</div></form>`,()=>{});sheet.querySelectorAll('[data-dlm]').forEach(b=>b.addEventListener('click',()=>dmgList(b.dataset.dlm)))};
+  sheet.querySelectorAll('[data-dm]').forEach(b=>b.addEventListener('click',()=>dmgDetail(b.dataset.dm)));
+  sheet.querySelectorAll('[data-todo=rep]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>dmgList(m.id),60)))}
+function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl').textContent='Schicht';return}
+  const pm=pauseMs(r),s=Math.max(0,Math.floor((Date.now()-r.start-pm)/1000)),c=`${Math.floor(s/3600)}:${pad(Math.floor(s/60)%60)} h`;$('#runLbl').textContent=(r.ps?'Pause · ':'Schicht seit '+tstr(new Date(r.start)))+(r.m?' · '+mName(r.m):'');
+  $('#runClock').textContent=c.slice(0,-2);const dc=$('#dashClock');if(dc)dc.textContent=(r.ps?'Pause ':'')+c;
+  const ds=$('#dashSub');if(ds)ds.textContent=`seit ${tstr(new Date(r.start))} Uhr · Pause ${Math.round(pm/60000)} min${r.ps?' (läuft)':''}${s>6*3600&&pm<30*60000?' · ab 6 h sind 30 min Pause Pflicht':s>9*3600&&pm<45*60000?' · ab 9 h sind 45 min Pause Pflicht':''}`}
+function pauseMs(r){return (r.pm||0)+(r.ps?Date.now()-r.ps:0)}
+function arbzgPause(h,p){const n=p==null?h:h-p/60;return n>9.001?45:n>6.001?30:0}
+// Freier Tag laut Plan/Abwesenheit/Feiertag/kein Soll – außer es wird trotzdem gearbeitet
+function offDay(d){const c=zc();d=d||dstr(new Date());const R=run();if(R&&dstr(new Date(R.start))===d)return false;if(all('shift').some(e=>e.date===d))return false;
+  const a=absOn(d);if(a)return a.typ==='Frei'||a.typ==='Sonntag'?'frei':a.typ;const h=holName(d,c);if(h)return h;return c.setup&&!sollD(d,c)?'frei':false}
+let TODO=[];
+function bellUpd(n){for(const id of ['bellN']){const el=$('#'+id);if(el){el.hidden=!n;el.textContent=n>9?'9+':String(n)}}
+  const b=$('#bellBtn');if(b)b.setAttribute('aria-label',n?`Mitteilungen (${n} offen)`:'Mitteilungen');const v=$('#notifList');if(v&&!$('#ov').hidden)notifView()}
+let HIDN=[];
+const tKey=x=>x[0]+'|'+x[1];
+const seenKeys=()=>{const z=S.get('seen');return z&&z.date===dstr(new Date())?z.keys||[]:[]};
+function seenSet(keys){put({id:'seen',kind:'seen',date:dstr(new Date()),keys,ts:Date.now()})}
+function notifView(){const it=TODO.filter(x=>x[4]!=='off'),off=TODO.find(x=>x[4]==='off');
+  const act=x=>x[0]==='#'?'<button class="btn sm" data-hub="bst">Eintragen</button>':x[3];
+  const html=`<h2>Mitteilungen</h2><form class="f">${off?`<div class="note">☀ ${esc(off[1])} – ${esc(off[2])}</div>`:''}
+  <div class="card todo" id="notifList" style="margin:0">${it.length?it.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${act([d,t,s2,a,c])}<button type="button" class="btn ghost sm" data-seen="${esc(tKey([d,t]))}" aria-label="Für heute ausblenden" title="Für heute ausblenden">✕</button></div></div>`).join(''):'<div class="alldone">✓ Keine offenen Mitteilungen</div>'}</div>
+  ${it.length?'<div class="row"><button type="button" class="btn ghost" id="seenAll">Alle als gesehen markieren</button></div>':''}
+  ${HIDN.length?`<div class="lnks"><button type="button" class="x" id="seenBack">${HIDN.length} ausgeblendet – wieder anzeigen</button></div>`:''}
+  <p class="note">✕ blendet einen Punkt nur für heute aus – morgen ist er wieder da, falls noch offen. Die Zahl an der Glocke und am App-Symbol zählt ihn dann nicht mehr.</p></form>`;
+  if($('#notifList')&&!$('#ov').hidden){const y=sheet.scrollTop;openSheet(html,()=>{});sheet.scrollTop=y}else openSheet(html,()=>{});
+  const sa=$('#seenAll');if(sa)sa.onclick=()=>{seenSet([...seenKeys(),...it.map(tKey)]);toast('Für heute ausgeblendet')};const sbk=$('#seenBack');if(sbk)sbk.onclick=()=>seenSet([]);
+  $('#notifList').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.seen){e.stopPropagation();seenSet([...seenKeys(),b.dataset.seen]);return}if(b.dataset.tile||b.dataset.todo==='week'||b.dataset.dedit)closeSheet();else if(b.dataset.todo)setTimeout(()=>{if($('#notifList'))notifView()},80)})}
+function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dstr(new Date());let items=[];
+  if(!m){el.innerHTML='<div class="td"><span class="dot">+</span><div><div class="t">Erstes Gerät anlegen</div><div class="s">Bagger, Radlader …</div></div><div class="act"><button class="btn sm" id="addM">Anlegen</button></div></div>';return}
+  const D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,wd=(pdate(td).getDay()+6)%7,off=offDay(td);
+  if(off)items.push(['☀',off==='frei'?'Heute frei':'Heute: '+off,'Keine Abfahrtskontrolle, keine Wartung, kein Dienstbeginn',`<button class="btn ghost sm" data-dedit="${td}">Doch arbeiten</button>`,'off']);
+  if(!off&&D.bst==null)items.push(['#',`Bst. bei Arbeitsbeginn · ${m.name}`,'Steht auf dem Display im Führerhaus',`<input id="tdBst" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'Bst.'}" aria-label="Bst."><button class="btn sm" data-todo="bst" data-m="${esc(m.id)}">OK</button>`]);
+  if(!off&&n<DAILY.length)items.push(['✓',`Abfahrtskontrolle ${n}/${DAILY.length}`,m.name,`<button class="btn sm" data-todo="allok" data-m="${esc(m.id)}">Alles OK</button><button class="btn ghost sm" data-tile="${esc(m.id)}">Einzeln</button>`]);
+  const wo=wkItems(m).filter(([k])=>!(()=>{for(let i=0;i<6;i++)if(day(addD(monday(td),i),m.id).wk[k])return 1})());
+  if(!off&&wd>=3&&wo.length)items.push(['W',`Wöchentliche Reinigung: ${wo.length} offen`,wo.map(x=>x[1]).join(', '),`<button class="btn ghost sm" data-tile="${esc(m.id)}">Öffnen</button>`]);
+  if(!off)for(const t of (m.tasks||DEFAULT_TASKS))if(taskState(t,m.id).due)items.push(['!',t.name,'Erinnerung fällig',`<button class="btn sm" data-todo="done" data-t="${esc(t.id)}" data-m="${esc(m.id)}">Erledigt</button>`]);
+  for(const x of dmgOpen())items.push(['!',`Schaden melden · ${mName(x.m)}`,`${x.part}${x.sev==='steht'?' · Stillstand':''} – ${x.note.slice(0,50)}`,`<button class="btn sm" data-dmg="${esc(x.id)}">Melden</button>`,'r']);
+  for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
+  if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
+  if($('#bkSave')){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=(me?30:7))&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
+  const sk=seenKeys(),hid=items.filter(x=>x[4]!=='off'&&sk.includes(tKey(x)));HIDN=hid;items=items.filter(x=>!hid.includes(x));
+  el.innerHTML=(items.length?items.map(([d,t,s2,a,c])=>`<div class="td ${c||''}"><span class="dot">${d}</span><div><div class="t">${esc(t)}</div><div class="s">${esc(s2)}</div></div><div class="act">${a}</div></div>`).join(''):'<div class="alldone">✓ Alles erledigt für heute</div>')+(hid.length?`<button type="button" class="x" id="seenShow" style="margin:8px 0 2px">${hid.length} für heute ausgeblendet – wieder anzeigen</button>`:'');TODO=items;const nb=items.filter(x=>x[4]!=='off').length;setBadge(nb);bellUpd(nb)}
+function bstForm(){const m=(run()&&run().m&&S.get(run().m))||curM();if(!m)return machForm();const td=dstr(new Date()),D=day(td,m.id);
+  openSheet(`<h2>Bst.-Stand · ${esc(m.name)}</h2><form class="f"><input class="bigin" name="b" inputmode="decimal" placeholder="${inV(bstOf(m.id))||'0'}" aria-label="Betriebsstunden" required>
+  <p class="note">${D.bst==null?'Wird als „Bst. bei Arbeitsbeginn“ in den Tagesbericht von heute übernommen.':'Wird als aktueller Stand gespeichert.'} Zuletzt: ${f1(bstOf(m.id))}</p>${btns('Speichern')}</form>`,
+  d=>{const b=num(d.b);if(b==null){toast('Bitte Zahl eingeben');return false}const last=bstOf(m.id);if(last!=null&&b<last&&!confirmLow(b,last))return false;
+    if(D.bst==null)saveDay({...D,bst:b,drv:D.drv??drv});else put({id:nid(),kind:'bst',m:m.id,date:td,time:tstr(new Date()),bst:b});toast('Bst. '+f1(b)+' gespeichert')})}
+let lowOk=0;function confirmLow(b,last){if(lowOk===b){lowOk=0;return true}lowOk=b;toast(`${f1(b)} ist kleiner als ${f1(last)} – nochmal speichern zum Bestätigen`);return false}
+const tickTimer=setInterval(()=>{tick();if(!document.hidden)renderGreet()},15000);
+$('#bellBtn').addEventListener('click',notifView);
+$('#todo').addEventListener('click',e=>{if(e.target.id==='seenShow')seenSet([])});
+$('#todo').addEventListener('click',e=>{if(e.target.closest('.act,button,input,a'))return;const row=e.target.closest('.td');if(!row)return;const inp=row.querySelector('.act input');if(inp){inp.focus();return}const b=row.querySelector('.act button.ghost')||row.querySelector('.act button');if(b)b.click()});
+{const ms=document.querySelectorAll('.meter>div');if(ms[1]){ms[1].setAttribute('role','button');ms[1].tabIndex=0;ms[1].addEventListener('click',()=>{if(run())startForm();else{document.querySelector('.tab[data-v=start]').click();setTimeout(()=>$('#shiftCard').scrollIntoView({behavior:'smooth',block:'center'}),50)}})}}
+$('#sync').addEventListener('click',()=>nav(typeof cloudOn!=='undefined'&&cloudOn?'sec:acct':'sec:bkInfo'));
+$('#today').addEventListener('click',()=>dayEdit(dstr(new Date())));
+
+// Tagesbericht-Eingaben
+$('#dayView').addEventListener('change',e=>{const el=e.target,D={...day(sel)};
+  if(el.dataset.f){const k=el.dataset.f;if(k==='drv'||k==='note'){D[k]=el.value.trim();if(k==='drv'){drv=D.drv;try{localStorage.setItem(LS+'-drv',drv)}catch(x){}}}else D[k]=num(el.value);saveDay(D,true);if(renderDay.dirty)render()}
+  else if(el.dataset.c){D[el.dataset.c]=el.checked;if(el.dataset.c==='dmgFlag'&&!el.checked)D.rep=false;saveDay(D)}});
+$('#dayView').addEventListener('focusout',()=>setTimeout(()=>{if(renderDay.dirty)render()},0));
+$('#dSel').addEventListener('change',e=>{if(e.target.value){sel=e.target.value;wk0=monday(sel);render()}});
+$('#dPrev').addEventListener('click',()=>{sel=addD(sel,-1);wk0=monday(sel);render()});
+$('#dNext').addEventListener('click',()=>{sel=addD(sel,1);wk0=monday(sel);render()});
+$('#wPrev').addEventListener('click',()=>{wk0=addD(wk0,-7);renderWeek()});
+$('#wNext').addEventListener('click',()=>{wk0=addD(wk0,7);renderWeek()});
+$('#wCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(weekText());toast('Woche kopiert')}catch(e){toast('Kopieren nicht erlaubt')}});
+
+// ----- Formulare -----
+const ov=$('#ov'),sheet=$('#sheet');
+function openSheet(html,onSubmit){sheet.innerHTML='<button type="button" class="shx" aria-label="Schließen">✕</button>'+html;sheet.scrollTop=0;ov.hidden=false;const f=sheet.querySelector('form');sheet.querySelector('.shx').addEventListener('click',closeSheet);
+  f.addEventListener('submit',ev=>{ev.preventDefault();const d=Object.fromEntries(new FormData(f));if(onSubmit(d,f)!==false)closeSheet()});
+  sheet.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeSheet));
+  sheet.querySelectorAll('[data-now]').forEach(b=>b.addEventListener('click',ev=>{ev.preventDefault();const i=f.querySelector(`[name="${b.dataset.now}"]`);if(i){i.value=tstr(new Date());i.dispatchEvent(new Event('input',{bubbles:true}))}}));const i=f.querySelector('input,select');if(i)i.focus()}
+function closeSheet(){ov.hidden=true;sheet.innerHTML='';sheet.style.cssText=''}
+// Fenster nach unten wegwischen (wenn ganz oben gescrollt)
+(()=>{let g=null;sheet.addEventListener('touchstart',e=>{if(e.touches.length!==1||e.target.closest('input,select,textarea,canvas,#rBox,.scroll')){g=null;return}const t=e.touches[0];g={y:t.clientY,x:t.clientX,t:Date.now(),on:0,top:sheet.scrollTop<=0}},{passive:true});
+  sheet.addEventListener('touchmove',e=>{if(!g||!g.top)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
+    if(!g.on){if(dy<-6||Math.abs(dx)>Math.abs(dy)){g=null;return}if(dy<10)return;g.on=1;g.y=t.clientY;sheet.style.transition='none'}
+    e.preventDefault();g.d=Math.max(0,t.clientY-g.y);g.v=g.d/Math.max(1,Date.now()-g.t);sheet.style.transform=`translateY(${g.d}px)`},{passive:false});
+  const end=()=>{if(!g||!g.on){g=null;return}const d=g.d||0,close=d>110||(g.v>.6&&d>30);g=null;sheet.style.transition='transform .2s ease-out';
+    if(close){sheet.style.transform='translateY(110%)';setTimeout(closeSheet,190)}else{sheet.style.transform='';setTimeout(()=>sheet.style.cssText='',210)}};
+  sheet.addEventListener('touchend',end);sheet.addEventListener('touchcancel',end)})();
+ov.addEventListener('click',e=>{if(e.target===ov)closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!ov.hidden)closeSheet()});
+const btns=lbl=>`<div class="row"><button class="btn y" type="submit">${lbl}</button><button class="btn ghost" type="button" data-close>Abbrechen</button></div>`;
+const timeIn=(n,l,v,req)=>`<label>${l}<span class="tn"><input type="time" name="${n}" value="${v||''}"${req?' required':''}><button type="button" class="btn ghost" data-now="${n}">Jetzt</button></span></label>`;
+const bstIn=(n,l,v)=>`<label>${l}<input name="${n}" inputmode="decimal" placeholder="z. B. 968" value="${v??''}"></label>`;
+
+function fuelForm(){if(!curM())return machForm();setTimeout(()=>sheet.querySelectorAll('[data-lit]').forEach(b=>b.addEventListener('click',()=>{sheet.querySelector('[name=liter]').value=String(b.dataset.lit).replace('.',',')})),0);const n=new Date(),t=sel===dstr(n)?tstr(n):'12:00';openSheet(`<h2>Tanken · ${esc(curM().name)}</h2><form class="f">
+  <div class="g2"><label>Datum<input type="date" name="date" value="${sel}" required></label>${timeIn('time','Uhrzeit','')}</div>
+  ${bstIn('bst','Bst.-Stand bei Betankung',inV(bstNow()))}
+  <div class="chips" aria-label="Schnellauswahl Liter">${[...new Set(mine('fuel').map(e=>e.liter).filter(Boolean).slice(-6).concat([100,150,200]))].slice(0,6).map(v=>`<button type="button" data-lit="${v}">${f1(v)} l</button>`).join('')}</div>
+  <div class="g2"><label>HVO 100 (Liter)<input name="liter" inputmode="decimal" required></label><label>AdBlue (Liter)<input name="adblue" inputmode="decimal" placeholder="falls getankt"></label></div>
+  <label>Notiz<input name="note" placeholder="optional"></label>${btns('Speichern')}</form>`,
+  d=>{const l=num(d.liter);if(l==null){toast('Bitte Liter HVO angeben');return false}put({id:nid(),kind:'fuel',m:curM().id,date:d.date,time:d.time,liter:l,adblue:num(d.adblue),bst:num(d.bst),note:d.note.trim()});toast('Tanken gespeichert')})}
+
+// Überstunden einer Schicht: Tages-Ist (mit dieser Schicht) minus Soll des Tages
+function shiftOT(e){const c=zc(),I=istMap();if(e.id&&S.get(e.id)){const o=S.get(e.id);I[o.date]=(I[o.date]||0)-shiftHours(o)}
+  I[e.date]=(I[e.date]||0)+shiftHours(e);const r=dayRow(e.date,c,I);return{h:shiftHours(e),soll:r.soll,diff:r.diff,pre:false,zs:c.start,a:r.a,hol:r.h}}
+const otTxt=o=>Math.abs(o.diff)<.004?'genau im Soll':o.diff>0?fh(o.diff)+' Überstunden':fh(o.diff)+' Minusstunden';
+function shiftForm(pre){if(!curM()&&!pre)return machForm();const n=new Date(),p=pre||{},pm=p.m||(pre&&pre.id?'':(curM()||{}).id);openSheet(`<h2>${p.id?'Schicht bearbeiten':pre&&!p.add?'Schicht beenden':'Schicht nachtragen'}</h2><form class="f">
+  <div class="g2"><label>Gerät<select name="m"><option value="">– ohne Gerät –</option>${machines().map(m=>`<option value="${esc(m.id)}"${m.id===pm?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${p.date||sel}" required></label></div>
+  <div class="g2">${timeIn('start','Beginn',p.start,1)}${timeIn('end','Ende',p.end,1)}</div>
+  <div class="g2"><label>Pause (Minuten)<input name="pause" inputmode="numeric" value="${p.pause??zc().sp}"></label><label>Vorlage<button type="button" class="btn ghost" id="regel" style="min-height:46px;font-size:17px">Regelschicht ${zc().sb}–${zc().se}</button></label></div>
+  <div class="g2">${bstIn('bst0','Bst. bei Beginn',inV(p.bst0))}${bstIn('bst1','Bst. bei Ende',inV(bstNow()))}</div>
+  <div class="zs" id="shOT"></div><div class="note" id="shOTn" style="margin-top:-6px"></div>
+  <label>Notiz<input name="note" placeholder="optional" value="${esc(p.note&&p.note!=='automatisch'?p.note:'')}"></label>${btns('Schicht speichern')}</form>`,
+  d=>{const e={id:p.id||nid(),kind:'shift',pc:1,m:d.m||null,date:d.date,start:d.start,end:d.end,pause:parseInt(d.pause)||0,bst0:num(d.bst0),bst1:num(d.bst1),note:d.note.trim()};
+    if(e.bst0!=null&&e.bst1!=null&&e.bst1<e.bst0){toast('Bst. Ende ist kleiner als Beginn');return false}
+    {const need=arbzgPause(shiftHours(e));if(e.pause<need)toast('Hinweis: Laut Arbeitszeitgesetz mind. '+need+' min Pause')}
+    put(e);if(e.bst0!=null){const D=day(e.date,e.m);if(D.bst==null)saveDay({...D,bst:e.bst0})}const o=shiftOT(e);if(pre&&!p.id&&!p.add)del('run');toast(`Schicht gespeichert: ${hm(o.h)} h${o.pre?'':' · '+otTxt(o)}`)});
+  {const F=sheet.querySelector('form'),upd=()=>{const el=F.elements,st=el.namedItem('start').value,en=el.namedItem('end').value,dt=el.namedItem('date').value;const box=$('#shOT'),nt=$('#shOTn');
+      if(!st||!en||!dt){box.innerHTML='';nt.textContent='';return}const o=shiftOT({id:p.id,date:dt,start:st,end:en,pause:parseInt(el.namedItem('pause').value)||0});
+      box.innerHTML=`<div><span>Arbeitszeit</span><b>${hm(o.h)}</b></div><div><span>Soll am Tag</span><b>${hm(o.soll)}</b></div><div><span>${o.diff<-0.004?'Minus':'Überstunden'}</span><b class="${o.diff<-0.004?'neg':'pos'}">${o.pre?'–':fh(o.diff)}</b></div>`;
+      nt.textContent=o.pre?`Zählt nicht fürs Zeitkonto – das beginnt erst am ${pdate(o.zs).toLocaleDateString('de-DE')} (änderbar unter Arbeitszeit).`:!o.soll?`${o.hol?'Feiertag':o.a&&o.a.typ==='Frei'?'Freier Tag':'Kein Arbeitstag'} – die ganze Schicht zählt als Überstunden.`:'';
+    };F.addEventListener('input',upd);F.addEventListener('change',upd);F.addEventListener('click',()=>setTimeout(upd,0));upd()}
+  const rg=sheet.querySelector('#regel');if(rg)rg.addEventListener('click',ev=>{ev.preventDefault();const f=sheet.querySelector('form').elements,c=zc();f.namedItem('start').value=c.sb;f.namedItem('end').value=c.se;f.namedItem('pause').value=c.sp})}
+
+function startForm(){const R=run(),cm=(R&&R.m&&S.get(R.m))||curM(),D=day(dstr(new Date()));openSheet(`<h2>${R?'Schicht bearbeiten':'Schicht starten'}</h2><form class="f">${timeIn('t','Beginn',tstr(R?new Date(R.start):new Date()),1)}
+  <label>Ich sitze auf<select name="m"><option value="">– später wählen –</option>${machines().map(m=>`<option value="${esc(m.id)}"${cm&&m.id===cm.id?' selected':''}>${esc(m.name)}${m.model?' · '+esc(m.model):''}</option>`).join('')}</select></label>
+  ${bstIn('bst0','Bst. bei Arbeitsbeginn (optional)',cm?inV(D.bst??bstNow()):'')}
+  <p class="note">Wird auch im Tagesbericht als „Bst. bei Arbeitsbeginn“ eingetragen. Die Uhr läuft ab der gewählten Zeit.</p>${btns('Los geht’s')}</form>`,
+  d=>{const b=num(d.bst0);const[hh,mm]=(d.t||tstr(new Date())).split(':').map(Number),st=new Date();st.setHours(hh,mm,0,0);if(st>new Date())st.setDate(st.getDate()-1);const mid=d.m||null;put({...(run()||{pm:0,ps:null}),id:'run',kind:'run',m:mid,start:st.getTime(),bst0:mid?b:null});if(mid){setCur(mid);if(b!=null){const T=day(dstr(new Date()),mid);saveDay({...T,bst:b,drv:T.drv??drv})}}toast('Schicht läuft')})}
+
+function doneForm(tid){const t=tasks().find(x=>x.id===tid),n=new Date();if(!t)return;openSheet(`<h2>${esc(t.name)}</h2><form class="f">
+  <div class="g2"><label>Datum<input type="date" name="date" value="${dstr(n)}" required></label>${timeIn('time','Uhrzeit','')}</div>
+  ${bstIn('bst','Bst.-Stand',inV(bstNow()))}<label>Notiz<input name="note" placeholder="optional"></label>
+  <label class="cb"><input type="checkbox" name="toNote" checked> Auch als Vermerk im Tagesbericht eintragen</label>${btns('Als erledigt speichern')}</form>`,
+  d=>{const m=curM().id;put({id:nid(),kind:'maint',m,task:t.id,date:d.date,time:d.time,bst:num(d.bst),note:d.note.trim()});
+    if(d.toNote){const D=day(d.date,m),line=`${t.name} am ${pdate(d.date).toLocaleDateString('de-DE')}`;saveDay({...D,note:D.note?D.note+'\n'+line:line})}toast('Erledigt ✓')})}
+
+function tasksForm(){if(!curM())return machForm();let list=tasks().map(t=>({...t}));
+  const row=(t,i)=>`<div class="card"><label>Aufgabe<input name="n${i}" value="${esc(t.name)}"></label>
+  <label>Fester Wochentag<select name="w${i}"><option value="">– kein fester Tag –</option>${[1,2,3,4,5,6].map(k=>`<option value="${k}"${+t.wd===k?' selected':''}>jeden ${WDL[k]}</option>`).join('')}</select></label>
+  <div class="g2"><label>oder alle … Bst. (0 = nicht)<input name="h${i}" inputmode="decimal" value="${t.h||0}"></label><label>oder alle … Tage (0 = nicht)<input name="d${i}" inputmode="numeric" value="${t.d||0}"></label></div>
+  <input type="hidden" name="id${i}" value="${esc(t.id)}"><button type="button" class="x" data-rm="${i}">entfernen</button></div>`;
+  const draw=()=>{sheet.querySelector('#tl').innerHTML=list.map(row).join('')};
+  openSheet(`<h2>Erinnerungen · ${esc(curM().name)}</h2><form class="f"><div id="tl"></div><button type="button" class="btn ghost" id="addT">+ Erinnerung hinzufügen</button>${btns('Speichern')}</form>`,
+  d=>{const old=Object.fromEntries(tasks().map(t=>[t.id,t]));const out=list.map((t,i)=>{const id=d['id'+i]||nid(),wd=d['w'+i]?+d['w'+i]:null,o=old[id]||{};return{id,name:(d['n'+i]||'').trim(),h:wd?0:num(d['h'+i])||0,d:wd?0:parseInt(d['d'+i])||0,wd,wdFrom:wd?(o.wd===wd&&o.wdFrom?o.wdFrom:dstr(new Date())):null,mode:wd?'wd':(o.mode==='bst'?'bst':o.mode)}}).filter(t=>t.name);put({...curM(),tasks:out,v:2});toast('Gespeichert')});
+  const sync=()=>{const fd=Object.fromEntries(new FormData(sheet.querySelector('form')));list=list.map((t,i)=>({...t,id:fd['id'+i],name:fd['n'+i],h:num(fd['h'+i])||0,d:parseInt(fd['d'+i])||0,wd:fd['w'+i]?+fd['w'+i]:null}))};
+  draw();sheet.querySelector('#addT').addEventListener('click',()=>{sync();list.push({id:nid(),name:'',h:0,d:7});draw();sheet.querySelector(`[name=n${list.length-1}]`).focus()});
+  sheet.querySelector('#tl').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){sync();list.splice(+b.dataset.rm,1);draw()}})}
+
+function machList(){const M=machines();openSheet(`<h2>Meine Geräte</h2><form class="f"><div class="card list">${M.length?M.map(m=>`<div class="it"><div>${esc(m.name)}<div class="s">${esc(m.model||'ohne Modell')}</div></div><div class="v"><button type="button" class="btn ghost sm" data-medit="${esc(m.id)}">Bearbeiten</button></div></div>`).join(''):'<div class="empty">Noch kein Gerät.</div>'}</div>
+  ${btns('+ Gerät hinzufügen')}</form>`,()=>{setTimeout(()=>machForm(),0)});
+  sheet.querySelectorAll('[data-medit]').forEach(b=>b.addEventListener('click',()=>machForm(b.dataset.medit)))}
+function machForm(id){const m=id?S.get(id):null;openSheet(`<h2>${m?'Gerät bearbeiten':'Neues Gerät'}</h2><form class="f">
+  <label>Name<input name="name" required placeholder="z. B. Bagger Halle 1" value="${esc(m?m.name:'')}"></label>
+  <label>Art<select name="typ">${TYPES.map(t=>`<option${(m&&m.typ||'Bagger')===t?' selected':''}>${t}</option>`).join('')}</select></label>
+  <label>Modell<input name="model" placeholder="z. B. Liebherr LH 18" value="${esc(m?m.model:'')}"></label>
+  ${(()=>{const g=m?(m.tasks||[]).find(t=>t.id==='greif'):DEFAULT_TASKS[0],v=!g?'none':g.wd!=null&&g.wd!==''?String(g.wd):m&&g.mode==='bst'?'bst':'';
+    return`<label>An welchem Tag schmierst du den Greifer ab?<select name="greif"><option value=""${v===''?' selected':''}>– bitte wählen –</option>${[1,2,3,4,5,6].map(i=>`<option value="${i}"${v===String(i)?' selected':''}>jeden ${WDL[i]}</option>`).join('')}<option value="bst"${v==='bst'?' selected':''}>nach Betriebsstunden (alle 10 Bst.)</option><option value="none"${v==='none'?' selected':''}>kein Greifer an diesem Gerät</option></select></label>`})()}
+  ${btns(m?'Speichern':'Gerät anlegen')}${m?`<button type="button" class="x" id="mDel">Gerät entfernen</button>`:''}</form>`,
+  d=>{const name=d.name.trim();if(!name){toast('Bitte Namen angeben');return false}
+    if(m){put({...m,name,typ:d.typ,model:d.model.trim(),tasks:greifSet(m.tasks||DEFAULT_TASKS.map(t=>({...t})),d.greif)})}
+    else{const first=!machines().length;const nm={id:'m'+nid(),kind:'mach',name,typ:d.typ,model:d.model.trim(),ord:Date.now(),v:2,tasks:greifSet(DEFAULT_TASKS.map(t=>({...t})),d.greif)};
+      if(first){for(const e of [...S.values()])if(['fuel','maint','shift','run'].includes(e.kind)&&!e.m)put({...e,m:nm.id},true)}
+      put(nm);setCur(nm.id)}
+    toast('Gerät gespeichert')});
+  const b=sheet.querySelector('#mDel');if(b)b.addEventListener('click',()=>{if(b.dataset.arm){del(m.id);closeSheet();toast('Gerät entfernt – Einträge bleiben im Verlauf')}else{b.dataset.arm=1;b.textContent='Wirklich entfernen? Nochmal tippen'}})}
+function greifSet(tasks,v){const td=dstr(new Date());let T=tasks.map(t=>({...t}));const i=T.findIndex(t=>t.id==='greif');
+  if(v==='none')return T.filter(t=>t.id!=='greif');
+  const g=i>=0?T[i]:{...DEFAULT_TASKS[0]};
+  const n=v==='bst'?{...g,h:10,d:0,wd:null,mode:'bst'}:v?{...g,h:0,d:0,wd:+v,wdFrom:g.wd===+v&&g.wdFrom?g.wdFrom:td,mode:'wd'}:g;
+  if(i>=0)T[i]=n;else T.unshift(n);return T}
+// Alte Standard-Aufgaben entfernen, die jetzt im Tagesbericht stehen
+function migrate(){const pp=S.get('pay'),zz=S.get('zeit');if(pp&&pp.eintritt&&zz){if(!zz.eintritt)put({...zz,eintritt:pp.eintritt},true);const{eintritt,...rest}=pp;put(rest,true)}
+for(const m of machines()){if(m.v!==2){const t=(m.tasks||[]).filter(x=>!OLD_IDS.includes(x.id));put({...m,v:2,tasks:t.length?t:DEFAULT_TASKS.map(x=>({...x}))},true)}const n=S.get(m.id);if(n&&(n.tasks||[]).some(x=>x.id==='dkv'))put({...n,tasks:n.tasks.filter(x=>x.id!=='dkv')},true)}}
+
+const PDFLIB='jspdf.umd.min.js';
+// ----- Wochenbericht als PDF im Layout des Bogens -----
+let jsp=null;
+function loadPdf(){return jsp||(jsp=new Promise((res,rej)=>{if(window.jspdf)return res(window.jspdf.jsPDF);const s=document.createElement('script');s.src=PDFLIB;s.onload=()=>window.jspdf?res(window.jspdf.jsPDF):rej();s.onerror=()=>{jsp=null;rej()};document.head.append(s)}))}
+async function offerFile(name,blob,type){if(window.claude){const dl=await claude.use('downloads').catch(()=>null);if(dl){try{await dl.save({filename:name,data:blob});toast('PDF gespeichert')}catch(e){if(!e||e.code!=='declined')toast('Speichern ging nicht ('+(e&&e.code||'Fehler')+')')}return}}
+  if(typeof saveFile==='function'){await saveFile(name,blob,type);return}toast('Speichern ist hier nicht möglich')}
+async function weekPdf(){const cm=curM();if(!cm){toast('Zuerst ein Gerät anlegen');return}
+  const btn=$('#wPdf');btn.disabled=true;btn.textContent='PDF wird erstellt …';
+  let J;try{J=await loadPdf()}catch(e){btn.disabled=false;btn.textContent='PDF wie Bogen';toast('PDF-Baustein lädt nicht – bitte mit Internet erneut versuchen');return}
+  try{
+  const doc=new J({orientation:'landscape',unit:'mm',format:'a4'}),MAG=[140,29,107],X=10,W=277,LW=78,CW=(W-LW)/6,RH=5.1;let y=10;
+  const ds=[0,1,2,3,4,5].map(i=>addD(wk0,i)),Ds=ds.map(d=>day(d,cm.id)),Fs=ds.map(d=>fuelsOn(d,cm.id)),K=kw(wk0),yr=pdate(addD(wk0,3)).getFullYear();
+  const fx=v=>v==null||v===''?'':f1(v),fj=(i,k)=>Fs[i].map(e=>e[k]!=null?f1(e[k]):'').filter(Boolean).join(' / ');
+  doc.setLineWidth(0.2);doc.setDrawColor(40);
+  const txt=(t,x,yy,o)=>doc.text(String(t),x,yy,o||{});
+  const bar=(t,left)=>{doc.setFillColor(...MAG);doc.rect(X,y,W,RH,'FD');doc.setTextColor(255);doc.setFont('helvetica','bold');doc.setFontSize(left?10:8.5);left?txt(t,X+1.5,y+RH-1.4):txt(t,X+W/2,y+RH-1.4,{align:'center'});doc.setTextColor(0);y+=RH};
+  const check=(cx,cy)=>{doc.setLineWidth(0.55);doc.lines([[1.1,1.3],[2.5,-3]],cx-1.7,cy+0.1);doc.setLineWidth(0.2)};
+  const row=(label,vals,bold)=>{doc.setFont('helvetica','bold');doc.setFontSize(8.5);doc.rect(X,y,LW,RH);txt(label,X+1.5,y+RH-1.4);
+    for(let i=0;i<6;i++){const cx=X+LW+i*CW;doc.rect(cx,y,CW,RH);const v=vals[i];if(v===true)check(cx+CW/2,y+RH/2);else if(v!=null&&v!==''&&v!==false){doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(9);txt(v,cx+CW/2,y+RH-1.35,{align:'center',maxWidth:CW-2})}}y+=RH};
+  bar(`Wochenbericht ${cm.typ||'Bagger'} ${cm.model||cm.name}`,true);
+  doc.rect(X,y,LW,RH);doc.rect(X+LW,y,CW,RH);doc.rect(X+LW+CW,y,W-LW-CW,RH);doc.setFont('helvetica','bold');doc.setFontSize(8.5);txt('Typenbezeichnung:',X+1.5,y+RH-1.4);
+  doc.setFont('helvetica','normal');txt(cm.model||cm.name,X+LW+1.5,y+RH-1.4);doc.setTextColor(200,30,30);doc.setFontSize(7.5);txt('Schäden sind unmittelbar nach Bekanntwerden zu dokumentieren und der Betriebs- und Fuhrparkleitung zu melden!',X+LW+CW+(W-LW-CW)/2,y+RH-1.5,{align:'center'});doc.setTextColor(0);y+=RH;
+  doc.setTextColor(...MAG);row('KW '+K,WD.map(d=>d+':'),true);doc.setTextColor(0);
+  row('Datum',ds.map(d=>pdate(d).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'})));
+  row('Geräteführer*in',Ds.map(D=>D.drv||''));
+  row('Betriebsstunden bei Arbeitsbeginn',Ds.map(D=>fx(D.bst)));
+  bar('tägliche Abfahrtskontrolle / Endreinigung:');DAILY.forEach(([k,l])=>row(l+':',Ds.map(D=>!!D.chk[k])));
+  bar('wöchentliche Reinigungsarbeiten:');wkItems(cm).forEach(([k,l])=>row(l+':',Ds.map(D=>!!D.wk[k])));
+  bar('Kraftstoffe:');row('Betriebsstundenstand bei Betankung:',ds.map((d,i)=>fj(i,'bst')));row('HVO 100:',ds.map((d,i)=>fj(i,'liter')));row('AdBlue:',ds.map((d,i)=>fj(i,'adblue')));
+  bar('sonstige Betriebsstoffe:');row('Motorenöl:',Ds.map(D=>fx(D.motoroel)));row('Hydrauliköl:',Ds.map(D=>fx(D.hydoel)));
+  bar('vermerkte Schäden / Wartungsarbeiten durch Instandsetzer / Fachfirma');
+  const boxTop=y,boxH=199-y;doc.rect(X,boxTop,W,boxH);doc.setFont('helvetica','normal');doc.setFontSize(9);let ty=boxTop+4.5;
+  Ds.forEach((D,i)=>{if(!D.note)return;const head=`${WD[i].slice(0,2)}, ${pdate(ds[i]).toLocaleDateString('de-DE')}: `,tail=D.dmgFlag?(D.rep?' [Schaden – gemeldet]':' [Schaden – NOCH NICHT gemeldet]'):'';
+    const lines=doc.splitTextToSize(head+D.note.replace(/\s*\n\s*/g,'; ')+tail,W-4);for(const l of lines){if(ty>boxTop+boxH-1.5)break;txt(l,X+2,ty);ty+=4.2}});
+  doc.setFontSize(7);doc.setTextColor(120);txt(`Persönliches Gedächtnisprotokoll · erstellt am ${new Date().toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'})}`,X,205);txt(`${cm.name} · KW ${K} / ${yr}`,X+W,205,{align:'right'});
+  const name=`Wochenbericht_${(cm.model||cm.name).replace(/[^A-Za-z0-9ÄÖÜäöüß_-]+/g,'-')}_KW${K}_${yr}.pdf`;
+  await offerFile(name,doc.output('blob'),'application/pdf')}
+  catch(e){toast('PDF-Fehler: '+(e&&e.message||e))}
+  finally{btn.disabled=false;btn.textContent='PDF wie Bogen'}}
+$('#wPdf').addEventListener('click',weekPdf);
+const APPURL=location.origin+location.pathname;
+// ----- Zahl am App-Symbol (nur installierte App, nur mit Erlaubnis) -----
+const badgeOk=()=>!window.claude&&'setAppBadge' in navigator&&'Notification' in window;
+function setBadge(n){try{if(!badgeOk()||Notification.permission!=='granted')return;(n?navigator.setAppBadge(n):navigator.clearAppBadge()).catch(()=>{})}catch(e){}}
+// ----- Export -----
+function csv(){const qq=v=>`"${String(v??'').replace(/"/g,'""')}"`,fx=n=>n==null?'':String(n).replace('.',',');
+  const rows=[['Gerät','Typ','Datum','Zeit','Ende','Pause min','Stunden','Bst. Beginn','Bst. Ende/Stand','HVO l','AdBlue l','Motoröl l','Hydrauliköl l','Abfahrtskontrolle','Wöchentlich','Aufgabe/Vermerk']];
+  for(const D of all('day'))rows.push([mName(mOf(D)),'Tagesbericht',D.date,'','','','',fx(D.bst),'','','',fx(D.motoroel),fx(D.hydoel),`${DAILY.filter(([k])=>D.chk&&D.chk[k]).length}/${DAILY.length}`,WEEKLY.filter(([k])=>D.wk&&D.wk[k]).map(x=>x[1]).join(', '),(D.note||'')+(D.dmgFlag?(D.rep?' [Schaden, gemeldet]':' [Schaden, NICHT gemeldet]'):'')]);
+  for(const e of all('shift'))rows.push([mName(mOf(e)),'Schicht',e.date,e.start,e.end,e.pause,fx(shiftHours(e).toFixed(2)),fx(e.bst0),fx(e.bst1),'','','','','','',e.note]);
+  for(const e of all('bst'))rows.push([mName(mOf(e)),'Bst.-Stand',e.date,e.time,'','','','',fx(e.bst),'','','','','','','']);
+  for(const e of all('abs'))rows.push(['','Abwesenheit',e.date,'','','','','','','','','','','','',e.typ+(e.half?' (halber Tag)':'')]);
+  for(const e of all('fuel'))rows.push([mName(mOf(e)),'Tanken',e.date,e.time,'','','','',fx(e.bst),fx(e.liter),fx(e.adblue),'','','','',e.note]);
+  for(const e of all('maint')){const mt=(S.get(mOf(e))||{}).tasks||DEFAULT_TASKS;rows.push([mName(mOf(e)),'Erinnerung',e.date,e.time,'','','','',fx(e.bst),'','','','','','',(mt.find(t=>t.id===e.task)||{name:e.task}).name+(e.note?' – '+e.note:'')])}
+  rows.sort((a,b)=>a===rows[0]?-1:b===rows[0]?1:(a[2]+a[3]).localeCompare(b[2]+b[3]));
+  return '﻿'+rows.map(r=>r.map(qq).join(';')).join('\r\n')}
+$('#cpCsv').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(csv());toast('CSV kopiert')}catch(e){toast('Kopieren nicht erlaubt')}});
+async function saveFile(name,text,type){const blob=new Blob([text],{type});const file=new File([blob],name,{type});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return true}}catch(e){if(e&&e.name==='AbortError')return false}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);return true}
+$('#dlCsv').addEventListener('click',()=>saveFile(`bagger-logbuch-${dstr(new Date())}.csv`,csv(),'text/csv'));
+const blob64=b=>new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(',')[1]||'');fr.onerror=()=>res('');fr.readAsDataURL(b)});
+$('#bkSave').addEventListener('click',async()=>{const photos={},pids=all('dmg').flatMap(d=>d.photos||[]);
+  for(const p of pids){try{let b=await PDB.get(p);if(!b&&cloudOn&&me&&online()){const r=await sb.storage.from('fotos').download(me.id+'/'+p);b=r.data}if(b)photos[p]=await blob64(b)}catch(e){}}
+  const ok=await saveFile(`schichtwerk-sicherung-${dstr(new Date())}.json`,JSON.stringify({app:'bagger-logbuch',v:2,at:new Date().toISOString(),data:[...S.values()],photos}),'application/json');
+  if(ok){try{localStorage.setItem(LS+'-bk',dstr(new Date()))}catch(e){}bkInfo();toast('Sicherung erstellt')}});
+$('#bkLoad').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const j=JSON.parse(await f.text());if(j.app!=='bagger-logbuch'||!Array.isArray(j.data))throw 0;
+    openSheet(`<h2>Sicherung laden?</h2><form class="f"><p>Sicherung vom ${esc(new Date(j.at).toLocaleString('de-DE'))} mit ${j.data.length} Einträgen.</p><p class="note">Einträge aus der Sicherung werden übernommen. Was du seitdem neu eingetragen hast, bleibt erhalten.</p>${btns('Übernehmen')}</form>`,
+      async()=>{for(const x of j.data)if(x&&typeof x.id==='string'&&x.id.length<=100&&typeof x.kind==='string'){const c=S.get(x.id);if(!c||(x.ts||0)>=(c.ts||0)){S.set(x.id,x);if(onChange)onChange(x.id)}}saveLocal();render();
+        let n=0;for(const[p,v]of Object.entries(j.photos||{})){if(!/^p[a-z0-9]+\.jpg$/.test(p)||typeof v!=='string')continue;try{const bin=Uint8Array.from(atob(v),c=>c.charCodeAt(0));await PDB.put(p,new Blob([bin],{type:'image/jpeg'}));await PDB.qAdd(p);n++}catch(e){}}
+        photoFlush();toast('Sicherung geladen'+(n?` · ${n} Fotos`:''))})}
+  catch(err){toast('Das ist keine gültige Sicherung')}});
+function bkInfo(){let d=null;try{d=localStorage.getItem(LS+'-bk')}catch(e){}const days=d?Math.round((pdate(dstr(new Date()))-pdate(d))/864e5):null;
+  $('#bkInfo').textContent=`${me?'Deine Daten sind in deinem Konto gesichert. Eine eigene Sicherungsdatei geht zusätzlich.':'Deine Daten liegen nur auf diesem Handy.'} ${d?`Letzte Sicherung: ${pdate(d).toLocaleDateString('de-DE')}${days>=7?' – mach mal wieder eine!':''}.`:'Noch keine Sicherung gemacht.'} Speicher sie z. B. in iCloud Drive, Google Drive oder schick sie dir per Mail.`}
+bkInfo();
+
+// ----- Klicks -----
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.v)showView(t.dataset.v);
+  else if(t.dataset.back)showView(t.dataset.back,-1);
+  else if(t.dataset.gm){setCur(t.dataset.gm);showView('gdetail',1)}
+  else if(t.dataset.go){const v=t.dataset.go;if(t.dataset.gid&&t.dataset.gid!==cur)setCur(t.dataset.gid);if(v==='heute'){sel=dstr(new Date());render()}if(v==='woche'){wk0=monday(dstr(new Date()));renderWeek()}showView(v,1)}
+  else if(t.dataset.sitm){const id=t.dataset.sitm,R=run();if(R&&R.m!==id)put({...R,m:id},true);setCur(id);toast('Du sitzt jetzt auf '+mName(id))}
+  else if(t.closest('#gDetail')&&t.dataset.medit)machForm(t.dataset.medit);
+  else if(t.dataset.hub)({fuelv:fuelView,absv:absView,bst:bstForm,konto:kontoView,dmg:()=>dmgList()}[t.dataset.hub]||(()=>{}))();
+  else if(t.dataset.chk){const D=day(sel);saveDay({...D,chk:{...D.chk,[t.dataset.chk]:!D.chk[t.dataset.chk]},drv:D.drv??drv})}
+  else if(t.dataset.wk){const D=day(sel);saveDay({...D,wk:{...D.wk,[t.dataset.wk]:!D.wk[t.dataset.wk]},drv:D.drv??drv})}
+  else if(t.id==='allOk'){const D=day(sel),full=DAILY.every(([k])=>D.chk[k]),c={};DAILY.forEach(([k])=>c[k]=!full);saveDay({...D,chk:c,drv:D.drv??drv});if(!full)toast('Abfahrtskontrolle abgehakt')}
+  else if(t.dataset.goto){sel=t.dataset.goto;document.querySelector('.tab[data-v=heute]').click();render()}
+  else if(t.dataset.open==='fuel')fuelForm();else if(t.dataset.open==='shift')shiftForm();
+  else if(t.dataset.done)doneForm(t.dataset.done);
+  else if(t.dataset.del){const old=S.get(t.dataset.del);del(t.dataset.del);toast('Gelöscht',old?()=>put(old):null)}
+  else if(t.dataset.z)({abs:absView,konto:kontoView,set:zeitView,frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
+  else if(t.dataset.dedit)dayEdit(t.dataset.dedit);
+  else if(t.dataset.dmg)dmgDetail(t.dataset.dmg);
+  else if(t.dataset.dmgnew)dmgForm(null,t.dataset.dmgnew);
+  else if(t.dataset.pq)pauseAnswer(t.dataset.pq);
+  else if(t.dataset.gw){const m=S.get(t.dataset.gm);if(m){put({...m,tasks:greifSet(m.tasks||[],t.dataset.gw)});const v=t.dataset.gw;toast(v==='none'?'Kein Greifer – Erinnerung entfernt':v==='bst'?'Greifer: alle 10 Bst.':'Greifer: jeden '+WDL[+v])}}
+  else if(t.dataset.pay)payReveal(t);
+  else if(t.dataset.gto){const el=$('#'+t.dataset.gto);if(el)el.scrollIntoView({behavior:'smooth',block:'center'})}
+  else if(t.dataset.gname){const v=($('#gName').value||'').trim();if(!v){$('#gName').focus();return}put({...(S.get('zeit')||{id:'zeit',kind:'zcfg'}),name:v,ts:Date.now()});toast('Hallo '+v+'!')}
+  else if(t.dataset.nav)nav(t.dataset.nav);
+  else if(t.id==='menuBtn')nav('menu');
+  else if(t.id==='stopChip')$('#stop').click();
+  else if(t.id==='editPause'){const R=run();openSheet(`<h2>Pause heute</h2><form class="f"><label>Pause in Minuten<input name="pm" inputmode="numeric" value="${Math.round(pauseMs(R)/60000)}"></label><p class="note">Die automatische Pause wird dann nicht mehr zusätzlich abgezogen.</p>${btns('Speichern')}</form>`,d=>{const R2=run();if(R2)put({...R2,pm:(parseInt(d.pm)||0)*60000,ps:null,ap:2,pc:1});toast('Pause gespeichert')})}
+  else if(t.dataset.eshift){const e=S.get(t.dataset.eshift);if(e)shiftForm({...e})}
+  else if(t.id==='startRun'){const m=curM();put({id:'run',kind:'run',m:m?m.id:null,start:Date.now(),pm:0,ps:null,bst0:null});toast('Schicht läuft seit '+tstr(new Date()),()=>del('run'))}
+  else if(t.id==='editRun')startForm();
+  else if(t.id==='pauseBtn'){const r=run();if(r.ps)put({...r,pm:(r.pm||0)+Date.now()-r.ps,ps:null,ap:2});else{put({...r,ps:Date.now(),ap:2});toast('Pause läuft')}}
+  else if(t.dataset.todo){const k=t.dataset.todo,m=t.dataset.m,td=dstr(new Date());
+    if(k==='bst'){const b=num($('#tdBst').value);if(b==null){$('#tdBst').focus();return}const D=day(td,m);saveDay({...D,bst:b,drv:D.drv??drv});toast('Bst. '+f1(b)+' eingetragen')}
+    else if(k==='allok'){const D=day(td,m),c={};DAILY.forEach(([x])=>c[x]=true);saveDay({...D,chk:c,drv:D.drv??drv});toast('Abfahrtskontrolle abgehakt',()=>saveDay(D))}
+    else if(k==='done'){setCur(m);doneForm(t.dataset.t)}
+    else if(k==='rep'){const D=S.get(t.dataset.id);if(D){saveDay({...D,rep:true});toast('Als gemeldet markiert',()=>saveDay(D))}}
+    else if(k==='week'){wk0=monday(td);document.querySelector('.tab[data-v=woche]').click();renderWeek()}
+    else if(k==='bk')$('#bkSave').click()}
+  else if(t.dataset.tile){setCur(t.dataset.tile);sel=dstr(new Date());wk0=monday(sel);document.querySelector('.tab[data-v=heute]').click();render()}
+  else if(t.id==='stop'){const r=run(),s=new Date(r.start),pmin=Math.round(pauseMs(r)/60000),h=(Date.now()-r.start)/36e5;shiftForm({m:r.m,date:dstr(s),start:tstr(s),end:tstr(new Date()),pause:pmin||zc().sp||arbzgPause(h),bst0:r.bst0??day(dstr(s),r.m||(curM()||{}).id).bst})}
+  else if(t.id==='cancelRun'){const old=run();del('run');toast('Schicht verworfen',()=>put(old))}
+  else if(t.id==='editTasks')tasksForm();
+  else if(t.id==='mList')machList();else if(t.id==='addM')machForm()});
+$('#mSel').addEventListener('change',e=>setCur(e.target.value));
+{const bm=document.querySelector('.meter>div:first-child');bm.setAttribute('role','button');bm.tabIndex=0;bm.addEventListener('click',bstForm);bm.addEventListener('keydown',e=>{if(e.key==='Enter')bstForm()})}
+document.addEventListener('change',e=>{if(e.target.id==='runM'){const r=run();if(!r)return;const v=e.target.value||null;put({...r,m:v});if(v){setCur(v);toast('Du sitzt jetzt auf '+mName(v))}}});
+
+migrate();render();
+
+// ----- App-Sperre (PIN) -----
+const PK=LS+'-pin';let pinCfg=null;try{pinCfg=JSON.parse(localStorage.getItem(PK)||'null')}catch(e){}
+const b64=a=>btoa(String.fromCharCode(...new Uint8Array(a))),ub64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function pinHash(pin,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pin),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:150000,hash:'SHA-256'},k,256))}
+const canPin=!!(window.crypto&&crypto.subtle);
+const kp=document.querySelector('.pad');kp.innerHTML=[1,2,3,4,5,6,7,8,9].map(n=>`<button type="button" data-k="${n}">${n}</button>`).join('')+'<button type="button" class="t" data-k="c">Löschen</button><button type="button" data-k="0">0</button><button type="button" class="t" data-k="b">←</button>';
+let entry='',lmode='unlock',first='',fails=0,waitUntil=0,hiddenAt=0;
+const LEN=()=>lmode==='unlock'?(pinCfg&&pinCfg.len)||4:6;
+function dots(){const n=lmode==='unlock'?LEN():Math.max(4,entry.length);$('#lkD').innerHTML=Array.from({length:lmode==='unlock'?n:Math.max(4,entry.length)},(_,i)=>`<i class="${i<entry.length?'f':''}"></i>`).join('')}
+function showLock(m){lmode=m;entry='';first='';$('#lkM').textContent='';
+  $('#lkT').textContent=m==='unlock'?'Schichtwerk gesperrt':m==='new'?'Neue PIN':'PIN bestätigen';
+  $('#lkS').textContent=m==='unlock'?'PIN eingeben':'4 bis 6 Ziffern, dann ✓ tippen';
+  $('#lkF').textContent=m==='unlock'?'PIN vergessen?':'Abbrechen';
+  kp.querySelector('[data-k=c]').textContent=m==='unlock'?'Löschen':'✓';
+  $('#lock').hidden=false;if(m==='unlock')document.body.classList.add('locked');dots()}
+function hideLock(){$('#lock').hidden=true;document.body.classList.remove('locked');entry=''}
+async function tryUnlock(){if(Date.now()<waitUntil){$('#lkM').textContent=`Zu viele Versuche. Warte ${Math.ceil((waitUntil-Date.now())/1000)} s.`;entry='';dots();return}
+  const h=await pinHash(entry,ub64(pinCfg.salt));if(h===pinCfg.hash){fails=0;hideLock();render()}
+  else{fails++;entry='';dots();if(fails>=5){waitUntil=Date.now()+30000*Math.pow(2,fails-5);$('#lkM').textContent='Falsche PIN. Kurz warten …'}else $('#lkM').textContent=`Falsche PIN (${fails}/5)`}}
+kp.addEventListener('click',async e=>{const k=e.target.closest('button');if(!k)return;const v=k.dataset.k;
+  if(v==='b'){entry=entry.slice(0,-1);dots();return}
+  if(v==='c'){if(lmode==='unlock'){entry='';dots();return}
+    if(entry.length<4){$('#lkM').textContent='Mindestens 4 Ziffern';return}
+    if(lmode==='new'){first=entry;lmode='confirm';entry='';$('#lkT').textContent='PIN bestätigen';$('#lkS').textContent='Gleiche PIN noch mal, dann ✓';$('#lkM').textContent='';dots();return}
+    if(entry!==first){$('#lkM').textContent='PINs stimmen nicht überein';lmode='new';entry='';first='';$('#lkT').textContent='Neue PIN';dots();return}
+    const salt=crypto.getRandomValues(new Uint8Array(16));pinCfg={salt:b64(salt),hash:await pinHash(entry,salt),len:entry.length};
+    try{localStorage.setItem(PK,JSON.stringify(pinCfg))}catch(x){}hideLock();pinUI();toast('App-Sperre ist an');return}
+  if(entry.length>=6)return;entry+=v;dots();if(lmode==='unlock'&&entry.length===LEN())tryUnlock()});
+$('#lkF').addEventListener('click',()=>{if(lmode!=='unlock'){hideLock();return}
+  openSheet(`<h2>PIN vergessen?</h2><form class="f"><p>Die PIN lässt sich nicht wiederherstellen. Du kannst die App auf diesem Handy <b>komplett zurücksetzen</b>. Dabei werden alle Einträge gelöscht. Danach holst du sie über „Sicherung laden“ aus iCloud Drive zurück.</p>
+  <label>Zum Bestätigen LÖSCHEN eintippen<input name="ok" autocomplete="off"></label>${btns('Alles löschen und zurücksetzen')}</form>`,
+  d=>{if(d.ok.trim().toUpperCase()!=='LÖSCHEN'){toast('Bitte LÖSCHEN eintippen');return false}
+    try{for(const k of Object.keys(localStorage))if(k.startsWith(LS))localStorage.removeItem(k)}catch(x){}S.clear();pinCfg=null;hideLock();render();pinUI();toast('App zurückgesetzt')});
+  $('#ov').style.zIndex=60});
+function pinUI(){$('#pinInfo').textContent=!canPin?'App-Sperre geht nur über die installierte App (https).':pinCfg?'Die App fragt beim Öffnen und nach 2 Minuten im Hintergrund nach deiner PIN.':'Schützt deine Einträge, wenn jemand dein entsperrtes Handy in der Hand hat.';
+  $('#pinBtns').innerHTML=!canPin?'':pinCfg?'<button class="btn ghost" id="pinChg">PIN ändern</button><button class="btn ghost" id="pinOff">Sperre ausschalten</button>':'<button class="btn y" id="pinOn">PIN festlegen</button>'}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='pinOn'||t.id==='pinChg')showLock('new');
+  else if(t.id==='pinOff'){if(t.dataset.arm){pinCfg=null;try{localStorage.removeItem(PK)}catch(x){}pinUI();toast('App-Sperre aus')}else{t.dataset.arm=1;t.textContent='Wirklich ausschalten?'}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(pinCfg&&hiddenAt&&Date.now()-hiddenAt>120000&&$('#lock').hidden)showLock('unlock')});
+pinUI();if(pinCfg&&canPin)showLock('unlock');
+
+// ----- Konto & Cloud (Supabase): Anmeldung, 2-Faktor, Abgleich, Push -----
+const CL=window.CLOUD||{},cloudOn=!!(CL.url&&CL.key&&window.supabase);
+let sb=null,flushT=0,busy=false;
+const OB=LS+'-outbox',LP=LS+'-pull',OWN=LS+'-owner',lsg=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lss=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}};
+let outbox={};try{outbox=JSON.parse(lsg(OB)||'{}')}catch(e){}
+const saveOb=()=>lss(OB,JSON.stringify(outbox));
+const online=()=>me&&!me.offline;
+onChange=id=>{if(!cloudOn)return;outbox[id]=Date.now();saveOb();clearTimeout(flushT);flushT=setTimeout(flush,700);syncInfo()};
+async function flush(){if(!online()||busy||!navigator.onLine)return;const snap={...outbox},ids=Object.keys(snap);if(!ids.length)return;busy=true;
+  try{for(let i=0;i<ids.length;i+=200){const rows=ids.slice(i,i+200).map(id=>{const e=S.get(id);return{user_id:me.id,id,data:e||null,deleted:!e}});
+      const{error}=await sb.from('entries').upsert(rows);if(error)throw error}
+    for(const id of ids)if(outbox[id]===snap[id])delete outbox[id];saveOb()}
+  catch(e){console.warn(e)}finally{busy=false;syncInfo()}}
+async function pull(){if(!online()||!navigator.onLine)return;let since=lsg(LP),ch=false;
+  for(let n=0;n<50;n++){let qq=sb.from('entries').select('id,data,deleted,updated_at').order('updated_at').limit(1000);if(since)qq=qq.gt('updated_at',since);
+    const{data,error}=await qq;if(error){console.warn(error);break}
+    for(const r of data){since=r.updated_at;if(outbox[r.id])continue;if(r.deleted){if(S.delete(r.id))ch=true}else{S.set(r.id,r.data);ch=true}}
+    if(data.length<1000)break}
+  if(since)lss(LP,since);if(ch){saveLocal();render()}}
+async function sync(){await flush();await pull();syncInfo();photoFlush()}
+function syncInfo(){const el=$('#sync');if(!el)return;if(!cloudOn||!me)return;const n=Object.keys(outbox).length;
+  el.textContent=me.offline||!navigator.onLine?`Offline · ${n?n+' Änderung(en) warten auf Upload':'alles auf dem Handy gespeichert'}`:n?`${n} Änderung(en) werden hochgeladen …`:'In deinem Konto gesichert · funktioniert auch ohne Netz'}
+
+// --- Anmeldung ---
+const ERR={'Database error saving new user':'Für diese E-Mail ist keine Registrierung freigegeben. Frag den Admin der App.','Invalid login credentials':'E-Mail oder Passwort falsch.','Email not confirmed':'E-Mail ist noch nicht bestätigt. Schau in dein Postfach (auch Spam).','User already registered':'Für diese E-Mail gibt es schon ein Konto.'};
+const errTxt=e=>{const m=(e&&e.message)||String(e);if(ERR[m])return ERR[m];if(/rate|too many|security purposes/i.test(m))return'Zu viele Versuche. Bitte etwas warten.';if(/invalid.*(totp|code)|code.*invalid|expired/i.test(m))return'Code falsch oder abgelaufen.';if(/fetch|network/i.test(m))return'Keine Verbindung zum Server.';return m};
+const u8=b=>{const s=atob(b.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-b.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0))};
+async function pwned(pw){try{const h=[...new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(pw)))].map(b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+  const r=await fetch('https://api.pwnedpasswords.com/range/'+h.slice(0,5),{headers:{'Add-Padding':'true'}});if(!r.ok)return false;
+  return(await r.text()).split('\n').some(l=>{const[s,c]=l.trim().split(':');return s===h.slice(5)&&+c>0})}catch(e){return false}}
+async function pwProblem(pw,pw2,mail){if(pw.length<12)return'Passwort: mindestens 12 Zeichen.';if(!/[a-z]/.test(pw)||!/[A-Z]/.test(pw)||!/[0-9]/.test(pw))return'Passwort: braucht Klein- und Großbuchstaben und eine Zahl.';if(pw!==pw2)return'Die Passwörter stimmen nicht überein.';
+  const lp=(mail||'').split('@')[0].toLowerCase();if(lp.length>3&&pw.toLowerCase().includes(lp))return'Das Passwort darf nicht deine E-Mail enthalten.';
+  if(new Set(pw).size<6)return'Das Passwort ist zu einfach.';if(await pwned(pw))return'Dieses Passwort ist aus Datenlecks bekannt. Bitte ein anderes wählen.';return''}
+const AU=$('#auth'),auB=$('#auB');let afterMfa=null;
+const fld=(n,l,t='text',ac='',x='')=>`<label>${l}<input name="${n}" type="${t}" autocomplete="${ac}" required ${x}></label>`;
+const msg=(t,ok)=>{const m=AU.querySelector('.msg');if(m){m.textContent=t;m.classList.toggle('ok',!!ok)}};
+function authHide(){AU.hidden=true;document.body.classList.remove('authed-out')}
+async function authShow(mode,info){AU.hidden=false;document.body.classList.add('authed-out');const H={login:'Anmelden',register:'Konto erstellen',reset:'Passwort vergessen',newpw:'Neues Passwort',enroll:'Zweiten Faktor einrichten',mfa:'Bestätigungscode',sent:'Fast geschafft',confirmed:'E-Mail bestätigt'};
+  $('#auT').textContent=H[mode]||'';let h='';
+  if(mode==='login')h=`<form data-m="login">${fld('mail','E-Mail','email','username')}${fld('pw','Passwort','password','current-password')}<div class="msg" role="alert">${esc(info||'')}</div><button class="btn y">Anmelden</button>
+    ${pkOK()?'<button type="button" class="btn ghost" data-au="pk">Mit Face ID anmelden</button>':''}
+    <div class="lnks"><button type="button" class="x" data-au="register">Konto erstellen</button><button type="button" class="x" data-au="reset">Passwort vergessen?</button></div></form>`;
+  else if(mode==='register')h=`<form data-m="register">${fld('mail','E-Mail','email','username')}${fld('pw','Passwort (mind. 12 Zeichen, Aa + Zahl)','password','new-password','minlength="12"')}${fld('pw2','Passwort wiederholen','password','new-password','minlength="12"')}
+    <p class="hint">Deine Einträge werden auf einem Server in Frankfurt gespeichert (Supabase). Andere Nutzer sehen sie nicht. Wer die App betreibt, kann technisch auf die Datenbank zugreifen.</p>
+    <label class="cb"><input type="checkbox" name="ok" required> Verstanden</label><div class="msg" role="alert"></div><button class="btn y">Konto erstellen</button>
+    <div class="lnks"><button type="button" class="x" data-au="login">Ich habe schon ein Konto</button></div></form>`;
+  else if(mode==='reset')h=`<form data-m="reset">${fld('mail','E-Mail','email','username')}<div class="msg" role="alert"></div><button class="btn y">Link zum Zurücksetzen schicken</button><div class="lnks"><button type="button" class="x" data-au="login">Zurück</button></div></form>`;
+  else if(mode==='newpw')h=`<form data-m="newpw">${info?`<p class="hint">${esc(info)}</p>`:''}${fld('pw','Neues Passwort (mind. 12 Zeichen, Aa + Zahl)','password','new-password','minlength="12"')}${fld('pw2','Wiederholen','password','new-password','minlength="12"')}<div class="msg" role="alert"></div><button class="btn y">Passwort speichern</button></form>`;
+  else if(mode==='sent')h=`<form data-m="none"><p>${esc(info)}</p><p class="hint">Keine Mail da? Schau im Spam-Ordner nach.</p><div class="lnks"><button type="button" class="x" data-au="login">Zur Anmeldung</button></div></form>`;
+  else if(mode==='confirmed')h=`<form data-m="none"><p>Deine E-Mail ist bestätigt ✓</p><p class="hint">Hast du die App auf dem Home-Bildschirm? Dann öffne sie jetzt dort und melde dich an. Sonst geht es hier weiter.</p><button type="button" class="btn y" data-au="go">Hier weiter</button></form>`;
+  else if(mode==='mfa')h=`<form data-m="mfa"><p class="hint">Gib den 6-stelligen Code aus deiner Authenticator-App ein.</p><input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required><div class="msg" role="alert"></div><button class="btn y">Bestätigen</button><div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`;
+  else if(mode==='enroll'){h=`<form data-m="none"><div class="hint">Einen Moment …</div></form>`;auB.innerHTML=h;
+    try{const{data:fl}=await sb.auth.mfa.listFactors();for(const f of(fl&&fl.all)||[])if(f.status!=='verified')await sb.auth.mfa.unenroll({factorId:f.id});
+      const{data,error}=await sb.auth.mfa.enroll({factorType:'totp',friendlyName:'Handy '+Date.now().toString(36)});if(error)throw error;AU.dataset.fid=data.id;
+      h=`<form data-m="enroll"><p class="hint">Zum Schutz deines Kontos brauchst du bei jeder Anmeldung zusätzlich einen Code. Richte dafür eine Authenticator-App ein (z. B. die Passwörter-App vom iPhone, Google oder Microsoft Authenticator).</p>
+      <a class="btn ghost" href="${esc(data.totp.uri)}">In Authenticator-App öffnen</a><img class="qr" alt="QR-Code" src="${esc(data.totp.qr_code)}"><div class="hint">Oder Schlüssel abtippen:</div><code>${esc(data.totp.secret)}</code>
+      <label>Code aus der App<input name="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required></label><div class="msg" role="alert"></div><button class="btn y">Einrichten</button>
+      <div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`}catch(e){h=`<form data-m="none"><div class="msg" role="alert">${esc(errTxt(e))}</div><button type="button" class="btn y" data-au="go">Nochmal versuchen</button><div class="lnks"><button type="button" class="x" data-au="out">Abmelden</button></div></form>`}}
+  auB.innerHTML=h;const i=auB.querySelector('input');if(i&&mode!=='login')setTimeout(()=>i.focus(),50)}
+auB.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,m=f.dataset.m,d=Object.fromEntries(new FormData(f)),b=f.querySelector('.btn.y');if(m==='none')return;
+  if(b)b.disabled=true;msg('');try{
+  if(m==='login'){const{error}=await sb.auth.signInWithPassword({email:d.mail.trim(),password:d.pw});if(error)throw error;await gate()}
+  else if(m==='register'){const p=await pwProblem(d.pw,d.pw2,d.mail);if(p){msg(p);return}
+    const{data,error}=await sb.auth.signUp({email:d.mail.trim(),password:d.pw,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
+    if(data.user&&data.user.identities&&!data.user.identities.length)throw new Error('User already registered');
+    if(data.session)await gate();else authShow('sent',`Wir haben dir eine Mail an ${d.mail.trim()} geschickt. Tippe auf den Link darin, dann meldest du dich hier an.`)}
+  else if(m==='reset'){const{error}=await sb.auth.resetPasswordForEmail(d.mail.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;authShow('sent','Falls es ein Konto mit dieser E-Mail gibt, ist ein Link zum Zurücksetzen unterwegs.')}
+  else if(m==='newpw'){const p=await pwProblem(d.pw,d.pw2,'');if(p){msg(p);return}const{error}=await sb.auth.updateUser({password:d.pw});if(error)throw error;toast('Passwort geändert');await gate()}
+  else if(m==='enroll'){const{error}=await sb.auth.mfa.challengeAndVerify({factorId:AU.dataset.fid,code:d.code.trim()});if(error)throw error;toast('Zweiter Faktor ist eingerichtet');await gate()}
+  else if(m==='mfa'){const{data:fl}=await sb.auth.mfa.listFactors();const fa=fl&&fl.totp&&fl.totp[0];if(!fa){authShow('enroll');return}
+    const{error}=await sb.auth.mfa.challengeAndVerify({factorId:fa.id,code:d.code.trim()});if(error)throw error;const a=afterMfa;afterMfa=null;if(a)a();else await gate()}
+  }catch(x){msg(errTxt(x))}finally{if(b&&b.isConnected)b.disabled=false}});
+auB.addEventListener('click',e=>{const t=e.target.closest('[data-au]');if(!t)return;const a=t.dataset.au;if(a==='out')logout(true);else if(a==='go')gate();else if(a==='pk')pkLogin(t);else authShow(a)});
+// --- Face ID / Passkey ---
+// Ein Passkey ersetzt Passwort + Code, zählt aber nur, wenn er mit Code bestätigt wurde
+// (Tabelle passkey_trust, Regel in der Datenbank). Gerät und Face ID bleiben bei Apple.
+const pkOK=()=>!!(window.PublicKeyCredential&&navigator.credentials&&sb&&sb.auth.passkey);
+let meVia='';
+const pkErr=x=>{const m=String(x&&x.message||x||'');if(/NotAllowed|abort|cancel|timed out/i.test(m)||(x&&x.name==='NotAllowedError'))return'Abgebrochen.';
+  if(/not support/i.test(m))return'Dieses Gerät oder dieser Browser kann keine Passkeys.';if(/InvalidState|already/i.test(m))return'Auf diesem Gerät ist schon ein Passkey für dein Konto.';return errTxt(x)};
+async function pkLogin(b){b.disabled=true;msg('');try{const{error}=await sb.auth.signInWithPasskey();if(error)throw error;await gate()}
+  catch(x){msg(/not found|no.*credential|unknown/i.test(String(x&&x.message))?'Kein passender Passkey. Melde dich mit Passwort an und richte Face ID im Menü unter „Konto“ ein.':pkErr(x))}finally{if(b.isConnected)b.disabled=false}}
+async function pkList(){const[{data:L,error:e1},{data:T,error:e2}]=await Promise.all([sb.auth.passkey.list(),sb.from('passkey_trust').select('cred_id')]);if(e1)throw e1;if(e2)throw e2;
+  const ok=new Set((T||[]).map(r=>r.cred_id));const arr=Array.isArray(L)?L:(L&&(L.passkeys||L.data))||[];return arr.map(p=>({...p,trusted:ok.has(p.id)}))}
+async function pkAdd(){const{data,error}=await sb.auth.registerPasskey();if(error)throw error;
+  let id=data&&(data.id||(data.passkey&&data.passkey.id));if(!id){const L=await pkList();const n=L.filter(p=>!p.trusted).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];id=n&&n.id}
+  if(!id)throw new Error('Passkey angelegt, aber nicht gefunden – bitte nochmal.');
+  const{error:e2}=await sb.from('passkey_trust').insert({cred_id:id});if(e2)throw e2;lss(LS+'-pkask','1')}
+async function pkDel(id){const{error}=await sb.auth.passkey.delete({passkeyId:id});if(error)throw error;await sb.from('passkey_trust').delete().eq('cred_id',id)}
+async function pkCard(){const el=$('#pkBox');if(!el)return;
+  if(!pkOK()){el.innerHTML='<p class="note">Face ID: Dieser Browser kann keine Passkeys.</p>';return}
+  if(meVia==='passkey'){el.innerHTML='<p class="note">Angemeldet mit Face ID ✓ · Zum Verwalten der Passkeys einmal mit Passwort und Code anmelden.</p>';return}
+  let L=[];try{L=await pkList()}catch(x){el.innerHTML='<p class="note">Face ID: '+esc(errTxt(x))+'</p>';return}
+  const bad=L.filter(p=>!p.trusted),dt=t=>t?new Date(t).toLocaleDateString('de-DE'):'–';
+  el.innerHTML=`<h3>Face ID</h3>${bad.length?`<div class="warn">⚠ An deinem Konto hängt ${bad.length===1?'ein Passkey':bad.length+' Passkeys'}, ${bad.length===1?'den':'die'} du nicht mit Code bestätigt hast. Solange ${bad.length===1?'er':'sie'} da ${bad.length===1?'ist':'sind'}, geht keine Anmeldung per Face ID. Warst du das nicht, lösch ${bad.length===1?'ihn':'sie'} und ändere dein Passwort.</div>`:''}
+  ${L.length?`<div class="list">${L.map(p=>`<div class="it"><div><b>${esc(p.friendly_name||'Passkey')}</b><div class="s">angelegt ${dt(p.created_at)} · zuletzt ${dt(p.last_used_at)}${p.trusted?' · bestätigt ✓':' · <b>nicht bestätigt</b>'}</div></div><div class="v"><button class="x" data-pkdel="${esc(p.id)}">Löschen</button></div></div>`).join('')}</div>`
+    :'<p class="note">Melde dich künftig mit Face ID an – ohne Passwort und ohne Code. Der Schlüssel liegt im iCloud-Schlüsselbund und verlässt dein Gerät nicht ungeschützt.</p>'}
+  <div class="row"><button class="btn ghost" id="pkAdd">${L.length?'Weiteres Gerät hinzufügen':'Face ID einrichten'}</button></div>`}
+document.addEventListener('click',async e=>{const t=e.target.closest('#pkAdd,[data-pkdel]');if(!t)return;t.disabled=true;
+  try{if(t.id==='pkAdd'){await pkAdd();toast('Face ID ist eingerichtet ✓')}else{if(!confirm('Diesen Passkey löschen?'))return;await pkDel(t.dataset.pkdel);toast('Passkey gelöscht')}await pkCard()}
+  catch(x){toast(pkErr(x))}finally{if(t.isConnected)t.disabled=false}});
+async function pkOffer(){if(meVia!=='aal2'||!pkOK()||lsg(LS+'-pkask')||!$('#ov').hidden||!$('#auth').hidden)return;let L=[];try{L=await pkList()}catch(e){return}if(L.length){lss(LS+'-pkask','1');return}
+  openSheet(`<h2>Face ID einrichten?</h2><form class="f"><p>Dann meldest du dich nächstes Mal nur mit Face ID an – ohne Passwort und ohne Code.</p><p class="note">Geht auch später: Menü → Konto.</p><div class="row"><button type="button" class="btn ghost" data-close id="pkNo">Später</button><button class="btn y">Einrichten</button></div></form>`,
+    ()=>{pkAdd().then(()=>{toast('Face ID ist eingerichtet ✓');pkCard()}).catch(x=>toast(pkErr(x)))});
+  const n=$('#pkNo');if(n)n.addEventListener('click',()=>lss(LS+'-pkask','1'))}
+
+const IDLE=7*864e5,actGet=()=>{try{return +localStorage.getItem(LS+'-act')||0}catch(e){return 0}},actSet=()=>{try{localStorage.setItem(LS+'-act',String(Date.now()))}catch(e){}};
+document.addEventListener('visibilitychange',()=>{if(me&&!document.hidden&&Date.now()-actGet()>IDLE){logout(true).then(()=>authShow('login','Aus Sicherheitsgründen abgemeldet: Die App war 7 Tage nicht in Benutzung.'));return}if(me)actSet()});setInterval(()=>{if(me&&!document.hidden)actSet()},6e5);
+async function gate(){let ses=null;try{const r=await sb.auth.getSession();ses=r.data.session}catch(e){}
+  if(ses&&actGet()&&Date.now()-actGet()>IDLE){await logout(true);return authShow('login','Aus Sicherheitsgründen abgemeldet: Die App war 7 Tage nicht in Benutzung.')}
+  if(!ses&&lsg(OWN)&&actGet()&&Date.now()-actGet()>IDLE){me=null;acctUI();return authShow('login','Aus Sicherheitsgründen abgemeldet: Die App war 7 Tage nicht in Benutzung.')}
+  if(!ses){const own=lsg(OWN);if(own&&!navigator.onLine){me={id:own,offline:true};authHide();syncInfo();acctUI();return}me=null;acctUI();authShow('login');return}
+  const{data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if(aal&&aal.currentLevel==='aal2'){meVia='aal2';return enter(ses.user)}
+  if(aal&&(aal.currentAuthenticationMethods||[]).some(m=>m.method==='passkey')){const{data:ok,error}=await sb.rpc('session_ok');
+    if(ok===true){meVia='passkey';return enter(ses.user)}
+    if(error&&!navigator.onLine){const own=lsg(OWN);if(own){me={id:own,offline:true};authHide();syncInfo();acctUI();return}}
+    try{await sb.auth.signOut()}catch(e){}me=null;acctUI();
+    return authShow('login','Face ID ist für dein Konto gerade gesperrt, weil dort ein Passkey hängt, den du nicht bestätigt hast. Melde dich mit Passwort und Code an und prüf unter Menü → Konto.')}
+  if(aal&&aal.nextLevel==='aal2')return authShow('mfa');
+  authShow('enroll')}
+async function enter(u){const prev=lsg(OWN);
+  if(prev&&prev!==u.id){S.clear();outbox={};saveOb();lss(LP,null);saveLocal()}
+  if(!prev&&S.size){for(const id of S.keys())outbox[id]=Date.now();saveOb();toast('Deine bisherigen Einträge werden in dein Konto übernommen')}
+  lss(OWN,u.id);me=u;actSet();authHide();acctUI();render();await sync();acctUI();pushRefresh();autoRun();maybeSetup();setTimeout(pkOffer,1500)}
+async function logout(force){if(online())await flush();
+  if(!force&&Object.keys(outbox).length&&!confirm('Einige Änderungen sind noch nicht hochgeladen und gehen auf diesem Handy verloren. Trotzdem abmelden?'))return;
+  try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();if(s){if(online())await sb.from('push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}}catch(e){}
+  try{await sb.auth.signOut()}catch(e){}
+  S.clear();saveLocal();outbox={};saveOb();for(const k of['-pull','-owner','-cur','-drv','-bk'])lss(LS+k,null);me=null;render();acctUI();authShow('login')}
+
+// --- Konto-Bereich in der App ---
+function acctUI(){const el=$('#acct');if(!el)return;
+  if(!cloudOn){el.innerHTML='<p class="note">Konten sind noch nicht eingerichtet. Deine Daten liegen nur auf diesem Handy.</p>';pushUI();return}
+  if(!me){el.innerHTML='<p class="note">Nicht angemeldet.</p>';pushUI();return}
+  el.innerHTML=`<p class="note">Angemeldet als <b>${esc(me.email||'')}</b>${me.offline?' (offline)':''} · ${meVia==='passkey'?'per Face ID':'Zwei-Faktor aktiv'} ✓<br>Deine Einträge werden in deinem Konto gesichert und auf allen deinen Geräten abgeglichen.</p>
+  <div class="row"><button class="btn ghost" id="acSync">Jetzt abgleichen</button><button class="btn ghost" id="acPw">Passwort ändern</button></div>
+  <div id="pkBox"></div>
+  <div id="alBox"></div>
+  <div class="row"><button class="btn ghost" id="acOut">Abmelden</button><button class="x" id="acDel">Konto löschen</button></div>`;pushUI();if(!me.offline){pkCard();alCard()}}
+async function alCard(){const box=$('#alBox');if(!box||!online())return;const{data:adm}=await sb.rpc('am_admin');if(adm!==true){box.innerHTML='';return}
+  const{data:L,error}=await sb.from('signup_allow').select('email,added_at').order('added_at');if(error){box.innerHTML='';return}
+  box.innerHTML=`<h3 style="margin:14px 0 6px">Zugang für Kollegen</h3><p class="note" style="margin-top:0">Registrieren kann sich nur, wessen E-Mail hier steht. Alle anderen werden vom Server abgewiesen.</p>
+  <div class="list">${(L||[]).map(x=>`<div class="it"><div>${esc(x.email)}</div><div class="v">${x.email===String(me.email||'').toLowerCase()?'du':`<button type="button" class="x" data-alrm="${esc(x.email)}">entfernen</button>`}</div></div>`).join('')}</div>
+  <div class="row"><input id="alIn" type="email" placeholder="E-Mail freigeben" autocomplete="off" style="flex:1 1 180px"><button type="button" class="btn ghost" id="alAdd">Freigeben</button></div>`;
+  $('#alAdd').onclick=async()=>{const v=($('#alIn').value||'').trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)){toast('Bitte gültige E-Mail');return}const{error:e}=await sb.from('signup_allow').insert({email:v});toast(e?'Nicht gespeichert: '+errTxt(e):v+' freigegeben');alCard()};
+  box.querySelectorAll('[data-alrm]').forEach(b=>b.addEventListener('click',async()=>{const{error:e}=await sb.from('signup_allow').delete().eq('email',b.dataset.alrm);toast(e?'Nicht entfernt':'Freigabe entfernt');alCard()}))}
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!cloudOn)return;
+  if(t.id==='acSync'){if(!online()){toast('Gerade offline');return}await sync();toast('Abgeglichen')}
+  else if(t.id==='acOut')logout();
+  else if(t.id==='acPw')authShow('newpw');
+  else if(t.id==='acDel'&&meVia==='passkey')toast('Zum Löschen bitte einmal mit Passwort und Code anmelden');
+  else if(t.id==='acDel')openSheet(`<h2>Konto löschen?</h2><form class="f"><p>Dein Konto und <b>alle</b> Einträge auf dem Server werden endgültig gelöscht. Speicher vorher eine Sicherung, wenn du die Daten behalten willst.</p><label>Zum Bestätigen LÖSCHEN eintippen<input name="ok" autocomplete="off"></label>${btns('Konto endgültig löschen')}</form>`,
+    d=>{if(d.ok.trim().toUpperCase()!=='LÖSCHEN'){toast('Bitte LÖSCHEN eintippen');return false}
+      sb.rpc('delete_my_account').then(({error})=>{if(error){toast('Nicht gelöscht: '+errTxt(error));return}outbox={};saveOb();logout(true);toast('Konto gelöscht')})});
+  else if(t.id==='puOn')pushOn().catch(x=>toast('Push nicht eingeschaltet: '+errTxt(x)));
+  else if(t.id==='puEdit')pushForm();
+  else if(t.id==='puTest'){t.disabled=true;try{const{data,error}=await sb.functions.invoke('push',{body:{test:true}});if(error)throw error;toast(data&&data.sent?'Test-Mitteilung verschickt':'Kein Gerät für Push eingetragen')}catch(x){toast('Test fehlgeschlagen: '+errTxt(x))}finally{t.disabled=false}}});
+
+// --- Push-Mitteilungen ---
+const PUSH_DEF=[{id:'start',on:true,t:'07:45',title:'Arbeitsbeginn',body:'Abfahrtskontrolle machen und Betriebsstunden eintragen.'},
+  {id:'pause',on:true,t:'12:30',title:'Pause',body:'Zeit für deine Pause.'},
+  {id:'end',on:true,t:'17:00',title:'Feierabend',body:'Runterfahren, Endkontrolle machen und Schicht beenden.'}];
+const pushCfg=()=>{const s=S.get('push');return PUSH_DEF.map(x=>({...x,days:zc().days,...((s&&s.items||[]).find(y=>y.id===x.id)||{})}))};
+const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+async function pushSub(){try{const reg=await navigator.serviceWorker.getRegistration();return reg&&await reg.pushManager.getSubscription()}catch(e){return null}}
+async function pushUI(){const el=$('#pushCard');if(!el)return;
+  if(!cloudOn||!me){el.innerHTML=`<p class="note">${cloudOn?'Push gibt es nach der Anmeldung.':'Push kommt, sobald die Konten eingerichtet sind.'}</p>`;return}
+  if(!pushOk()){el.innerHTML='<p class="note">Push geht nur in der App vom Home-Bildschirm (iPhone: iOS 16.4 oder neuer). Öffne die Seite in Safari → Teilen → „Zum Home-Bildschirm“.</p>';return}
+  const sub=await pushSub(),on=sub&&Notification.permission==='granted',P=pushCfg(),WDN=['So','Mo','Di','Mi','Do','Fr','Sa'];
+  el.innerHTML=`<p class="note">${on?'Push ist an auf diesem Handy ✓ An Urlaubs-, Krank- und Gleittagen sowie Feiertagen in NRW kommt nichts.':'Mitteilungen aufs Handy zu festen Zeiten, auch wenn die App zu ist.'}</p>
+  <div class="list">${P.map(p=>`<div class="it"><div><b>${esc(p.title)}</b><div class="s">${esc(p.body)}</div></div><div class="v">${p.on?esc(p.t):'aus'}<div class="s">${p.days.map(d=>WDN[d]).join(' ')}</div></div></div>`).join('')}</div>
+  <div class="row">${on?'<button class="btn ghost" id="puTest">Test-Mitteilung</button>':'<button class="btn y" id="puOn">Push einschalten</button>'}<button class="btn ghost" id="puEdit">Zeiten ändern</button></div>`}
+async function pushOn(){if(!CL.vapid)throw new Error('Push ist auf dem Server noch nicht eingerichtet.');
+  const p=await Notification.requestPermission();if(p!=='granted'){toast('Nicht erlaubt – iPhone-Einstellungen › Mitteilungen › Schichtwerk');return}
+  const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+  if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8(CL.vapid)});
+  await saveSub(s);if(!S.get('push'))put({id:'push',kind:'pcfg',items:pushCfg(),ts:Date.now()},true);await flush();toast('Push ist an');pushUI()}
+async function saveSub(s){const j=s.toJSON();const{error}=await sb.from('push_subs').upsert({endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,ua:navigator.userAgent.slice(0,200),user_id:me.id});if(error)throw error}
+async function pushRefresh(){if(!online()||!pushOk()||Notification.permission!=='granted')return;const s=await pushSub();if(s)saveSub(s).catch(()=>{});pushUI()}
+function pushForm(){const P=pushCfg();openSheet(`<h2>Push-Zeiten</h2><form class="f"><p class="note">Kommen an deinen Arbeitstagen (${esc(zc().days.map(d=>['So','Mo','Di','Mi','Do','Fr','Sa'][d]).join(', '))} – änderbar unter „Meine Zeit“). Nicht an Urlaub, Krank, Gleittag und Feiertagen.</p>
+  ${P.map((p,i)=>`<div class="card" style="margin:0"><label class="cb" style="margin-top:0"><input type="checkbox" name="on${i}"${p.on?' checked':''}> <b>${esc(p.title)}</b></label>${timeIn('t'+i,'Uhrzeit',p.t)}<label>Text<input name="b${i}" value="${esc(p.body)}" maxlength="120"></label></div>`).join('')}
+  ${btns('Speichern')}</form>`,d=>{put({id:'push',kind:'pcfg',ts:Date.now(),items:P.map((p,i)=>({id:p.id,title:p.title,on:!!d['on'+i],t:d['t'+i]||p.t,body:(d['b'+i]||p.body).trim(),days:zc().days}))});toast('Push-Zeiten gespeichert');pushUI()})}
+
+// --- Start ---
+async function cloudInit(){if(!cloudOn){acctUI();autoRun();maybeSetup();return}
+  const hash=location.hash,recovery=/type=(recovery|invite)/.test(hash),invite=/type=invite/.test(hash),confirmed=/type=(signup|email)/.test(hash),bad=/error_description=([^&]+)/.exec(hash);
+  sb=supabase.createClient(CL.url,CL.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:LS+'-auth'}});
+  if(bad){history.replaceState(null,'',location.pathname);authShow('login',decodeURIComponent(bad[1].replace(/\+/g,' ')).includes('expired')?'Der Link ist abgelaufen. Bitte neu anfordern.':'Der Link war ungültig.');return}
+  if(recovery||confirmed){await new Promise(r=>setTimeout(r,300));history.replaceState(null,'',location.pathname)}
+  if(recovery){const{data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();if(aal&&aal.nextLevel==='aal2'&&aal.currentLevel!=='aal2'){afterMfa=()=>authShow('newpw');authShow('mfa')}else authShow('newpw',invite?'Willkommen! Leg jetzt dein eigenes Passwort fest.':'');return}
+  if(confirmed){authShow('confirmed');return}
+  await gate()}
+window.addEventListener('online',()=>{if(cloudOn&&me&&me.offline)gate();else if(online())sync()});
+window.addEventListener('offline',syncInfo);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&online())sync()});
+setInterval(()=>{if(!document.hidden&&online())sync();if(!cloudOn||me)autoRun()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(!cloudOn||me)){autoRun();maybeFree()}});
+cloudInit();
+
+// ----- Offline & Speicher -----
+if(!cloudOn)$('#sync').textContent='Gespeichert auf diesem Handy · funktioniert auch ohne Netz';
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost')){
+  const hadCtl=!!navigator.serviceWorker.controller;let pend=false;
+  const reload=()=>{if(!ov.hidden||!$('#drawer').hidden){pend=true;return}location.reload()};
+  navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{
+    const chk=()=>reg.update().catch(()=>{});document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')chk()});setInterval(chk,30*60000)}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(hadCtl)reload()});
+  setInterval(()=>{if(pend&&ov.hidden&&$('#drawer').hidden)location.reload()},2000);
+  caches.keys().then(k=>{const v=k.find(x=>x.startsWith('bagger-logbuch-'));if(v)$('#drVer').textContent='Version '+v.slice(15)}).catch(()=>{})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+}

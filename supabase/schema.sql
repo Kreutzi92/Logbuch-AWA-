@@ -95,12 +95,102 @@ end $$;
 revoke all on function public.delete_my_account() from public, anon;
 grant execute on function public.delete_my_account() to authenticated;
 
--- Dienstplan-Foto: nur ein Zähler pro Person und Tag (Kostenbremse), keine Bilder
-create table if not exists public.roster_usage (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  day date not null,
-  n int not null default 0,
-  primary key (user_id, day)
+-- (roster_usage entfernt: KI-Dienstplan gibt es nicht mehr)
+-- Fotos (Schäden): privater Bucket, jeder nur in seinem Ordner <user_id>/...
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('fotos', 'fotos', false, 1048576, array['image/jpeg'])
+on conflict (id) do update set public = false, file_size_limit = 1048576, allowed_mime_types = array['image/jpeg'];
+drop policy if exists fotos_own_select on storage.objects;
+drop policy if exists fotos_own_insert on storage.objects;
+drop policy if exists fotos_own_delete on storage.objects;
+create policy fotos_own_select on storage.objects for select to authenticated
+  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select auth.uid())::text and public.is_me((select auth.uid())));
+create policy fotos_own_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select auth.uid())::text and public.is_me((select auth.uid())));
+create policy fotos_own_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = (select auth.uid())::text and public.is_me((select auth.uid())));
+
+
+-- ===== Härtung (Dez. 2026): Registrierung nur per Freigabeliste, Mengengrenzen, Rechte =====
+-- ===== Sicherheit (Stand Dez. 2026) =====
+-- 1) Registrierung nur für freigegebene E-Mails
+create table if not exists public.app_admins (user_id uuid primary key references auth.users(id) on delete cascade);
+alter table public.app_admins enable row level security;
+revoke all on public.app_admins from anon, authenticated;
+create table if not exists public.signup_allow (
+  email text primary key check (email = lower(email) and email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
+  added_by uuid default auth.uid() references auth.users(id) on delete set null,
+  added_at timestamptz not null default now()
 );
-alter table public.roster_usage enable row level security;
-revoke all on public.roster_usage from anon, authenticated;
+alter table public.signup_allow enable row level security;
+create or replace function public.am_admin() returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.app_admins a where a.user_id = auth.uid()) and public.is_me(auth.uid()) $$;
+revoke all on function public.am_admin() from public, anon;
+grant execute on function public.am_admin() to authenticated;
+drop policy if exists allow_admin on public.signup_allow;
+create policy allow_admin on public.signup_allow for all to authenticated using (public.am_admin()) with check (public.am_admin());
+revoke all on public.signup_allow from anon, authenticated;
+grant select, insert, delete on public.signup_allow to authenticated;
+
+create or replace function public.check_signup() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.email is null or not exists (select 1 from public.signup_allow s where s.email = lower(new.email)) then
+    raise exception 'Registrierung nur mit Freigabe' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke all on function public.check_signup() from public, anon, authenticated;
+drop trigger if exists signup_allowlist on auth.users;
+create trigger signup_allowlist before insert on auth.users for each row execute function public.check_signup();
+
+-- 2) Mengengrenzen pro Konto
+create or replace function public.entries_quota() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.data is not null and octet_length(new.data::text) > 65536 then
+    raise exception 'Eintrag zu groß (max. 64 KB)' using errcode = 'P0001';
+  end if;
+  if tg_op = 'INSERT' and (select count(*) from public.entries e where e.user_id = new.user_id) >= 20000 then
+    raise exception 'Speichergrenze erreicht (20.000 Einträge)' using errcode = 'P0001';
+  end if;
+  if length(new.id) > 100 then raise exception 'ID zu lang' using errcode = 'P0001'; end if;
+  return new;
+end $$;
+revoke all on function public.entries_quota() from public, anon, authenticated;
+drop trigger if exists entries_quota on public.entries;
+create trigger entries_quota before insert or update on public.entries for each row execute function public.entries_quota();
+
+create or replace function public.subs_quota() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if (select count(*) from public.push_subs s where s.user_id = new.user_id) >= 10 then
+    raise exception 'Zu viele Geräte für Push (max. 10)' using errcode = 'P0001';
+  end if;
+  if length(new.endpoint) > 1000 or length(new.p256dh) > 200 or length(new.auth) > 100 then
+    raise exception 'Ungültige Push-Daten' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke all on function public.subs_quota() from public, anon, authenticated;
+drop trigger if exists subs_quota on public.push_subs;
+create trigger subs_quota before insert on public.push_subs for each row execute function public.subs_quota();
+
+-- Fotos: max. 1 MB je Foto (App liefert ~250 KB), max. 300 Fotos je Konto
+update storage.buckets set file_size_limit = 1048576 where id = 'fotos';
+create or replace function public.fotos_quota() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.bucket_id = 'fotos' and (select count(*) from storage.objects o where o.bucket_id = 'fotos'
+        and (storage.foldername(o.name))[1] = (storage.foldername(new.name))[1]) >= 300 then
+    raise exception 'Fotogrenze erreicht (300 Fotos)' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke all on function public.fotos_quota() from public, anon, authenticated;
+drop trigger if exists fotos_quota on storage.objects;
+create trigger fotos_quota before insert on storage.objects for each row execute function public.fotos_quota();
+
+-- 3) Überflüssige Rechte entziehen
+revoke truncate, references, trigger on public.entries, public.push_subs, public.passkey_trust from anon, authenticated;
+revoke all on public.entries, public.push_subs, public.passkey_trust from anon;
+revoke execute on function public.touch() from public, anon, authenticated;
+
+-- 4) Alte KI-Funktion: Zähler-Tabelle wird nicht mehr gebraucht
+drop table if exists public.roster_usage;
