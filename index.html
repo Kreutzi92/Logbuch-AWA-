@@ -333,7 +333,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 </head>
 <body class="on-start is-home">
 <header class="hero"><div class="wrap">
-  <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i><b class="cnt" id="menuN" hidden></b></button><h1>Schichtwerk <small id="today"></small></h1><button id="bellBtn" type="button" aria-label="Mitteilungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b class="cnt" id="bellN" hidden></b></button></div>
+  <div class="hdtop"><button id="menuBtn" type="button" aria-label="Menü öffnen" aria-controls="drawer"><i></i><i></i><i></i></button><h1>Schichtwerk <small id="today"></small></h1><button id="bellBtn" type="button" aria-label="Mitteilungen"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b class="cnt" id="bellN" hidden></b></button></div>
   <div id="greet"></div>
   <div class="mrow"><select id="mSel" aria-label="Gerät wählen"></select><button class="btn" id="mList">Geräte</button></div>
   <div class="meter">
@@ -438,7 +438,6 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 
 <div id="drawer" hidden><nav class="dr" aria-label="Menü"><div class="drhead"><img src="apple-touch-icon.png" alt=""><div><b>Schichtwerk</b><small id="drUser">Schicht · Maschine · Zeit</small></div><button type="button" class="drx" data-nav="close" aria-label="Menü schließen">✕</button></div>
 <h4>Übersicht</h4>
-<button data-nav="notif"><span class="ic">🔔</span>Mitteilungen<b class="cnt in" id="drN" hidden></b></button>
 <button data-nav="tab:start"><span class="ic">⌂</span>Dashboard</button>
 <button data-nav="tab:geraete"><span class="ic">🚜</span>Geräte-Übersicht</button>
 <button data-nav="tab:zeit"><span class="ic">⏲</span>Meine Zeit</button>
@@ -1250,7 +1249,7 @@ function arbzgPause(h,p){const n=p==null?h:h-p/60;return n>9.001?45:n>6.001?30:0
 function offDay(d){const c=zc();d=d||dstr(new Date());const R=run();if(R&&dstr(new Date(R.start))===d)return false;if(all('shift').some(e=>e.date===d))return false;
   const a=absOn(d);if(a)return a.typ==='Frei'||a.typ==='Sonntag'?'frei':a.typ;const h=holName(d,c);if(h)return h;return c.setup&&!sollD(d,c)?'frei':false}
 let TODO=[];
-function bellUpd(n){for(const id of ['bellN','menuN','drN']){const el=$('#'+id);if(el){el.hidden=!n;el.textContent=n>9?'9+':String(n)}}
+function bellUpd(n){for(const id of ['bellN']){const el=$('#'+id);if(el){el.hidden=!n;el.textContent=n>9?'9+':String(n)}}
   const b=$('#bellBtn');if(b)b.setAttribute('aria-label',n?`Mitteilungen (${n} offen)`:'Mitteilungen');const v=$('#notifList');if(v&&!$('#ov').hidden)notifView()}
 function notifView(){const it=TODO.filter(x=>x[4]!=='off'),off=TODO.find(x=>x[4]==='off');
   const act=x=>x[0]==='#'?'<button class="btn sm" data-hub="bst">Eintragen</button>':x[3];
