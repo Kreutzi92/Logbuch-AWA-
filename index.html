@@ -270,6 +270,9 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 /* Menü */
 html.scrlk,html.scrlk body{overflow:hidden}
 .dr,.sheet{overscroll-behavior:contain}
+#ptr{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 6px);z-index:40;width:40px;height:40px;margin-left:-20px;border-radius:50%;background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);border:1px solid var(--stroke);box-shadow:var(--shadow);display:grid;place-items:center;color:var(--ink);transform:translateY(-70px);opacity:0;pointer-events:none}
+#ptr svg{transition:transform .1s}#ptr.go svg{animation:ptrs .8s linear infinite}@keyframes ptrs{to{transform:rotate(360deg)}}
+
 .phg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.phg.big{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ph{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--glass2);border:0;padding:0;cursor:pointer}.ph img{width:100%;height:100%;object-fit:cover;display:block}
 .phx{position:absolute;top:5px;right:5px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-weight:700;cursor:pointer}
@@ -444,6 +447,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
   <button class="tab sub" data-v="wartung" aria-hidden="true" tabindex="-1">Wartung</button>
 </nav>
 
+<div id="ptr" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></div>
 <div id="drawer" hidden><nav class="dr" aria-label="Menü"><div class="drhead"><img src="apple-touch-icon.png" alt=""><div><b>Schichtwerk</b><small id="drUser">Schicht · Maschine · Zeit</small></div><button type="button" class="drx" data-nav="close" aria-label="Menü schließen">✕</button></div>
 <h4>Übersicht</h4>
 <button data-nav="tab:start"><span class="ic">⌂</span>Dashboard</button>
@@ -976,6 +980,18 @@ function eintrittForm(){const c=zc();
   $('#drawer .drbg').addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
   $('#ov').addEventListener('touchmove',e=>{if(e.target===$('#ov'))e.preventDefault()},{passive:false})})();
 // Menü: wischen zum Öffnen/Schließen, Tipp daneben schließt
+// Ziehen zum Aktualisieren (ganz oben nach unten ziehen)
+(()=>{const P=$('#ptr'),sv=P.querySelector('svg'),TH=75;let g=null,busy=false;
+  const set=(d,an)=>{const k=Math.min(1,d/TH);P.style.transition=an?'transform .25s,opacity .25s':'none';P.style.transform=`translateY(${Math.min(d,TH)*.8-20}px)`;P.style.opacity=String(k);sv.style.transform=`rotate(${k*270}deg)`};
+  document.addEventListener('touchstart',e=>{if(busy||e.touches.length!==1||window.scrollY>0||!$('#ov').hidden||!$('#drawer').hidden||!$('#auth').hidden||!$('#lock').hidden||e.target.closest('input,select,textarea,canvas,.scroll,#drawer')){g=null;return}const t=e.touches[0];g={x:t.clientX,y:t.clientY,on:false}},{passive:true});
+  document.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
+    if(!g.on){if(Math.abs(dx)>Math.abs(dy)||dy<8||window.scrollY>0){if(Math.abs(dx)>12||dy<-8)g=null;return}g.on=true}
+    g.d=Math.max(0,(dy-8)*.55);set(g.d)},{passive:true});
+  const end=async()=>{if(!g||!g.on){g=null;return}const go=g.d>=TH;g=null;
+    if(!go){set(0,1);return}busy=true;P.classList.add('go');set(TH,1);
+    try{if(navigator.vibrate)navigator.vibrate(10);if(typeof sync==='function'&&cloudOn&&me)await Promise.race([sync(),new Promise(r=>setTimeout(r,8000))]);autoRun();render();if(typeof photoFlush==='function')photoFlush()}catch(e){}
+    setTimeout(()=>{P.classList.remove('go');set(0,1);busy=false;toast('Aktualisiert')},350)};
+  document.addEventListener('touchend',end);document.addEventListener('touchcancel',end)})();
 function drClose(){const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');if(D.hidden)return;
   N.style.animation='none';N.style.transition='transform .2s ease-in';N.style.transform='translateX(-105%)';B.style.opacity='0';
   setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}
