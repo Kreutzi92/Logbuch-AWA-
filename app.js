@@ -1,3 +1,4 @@
+try{if(localStorage.getItem('bagger-logbuch-v1-owner')){document.getElementById('slk').hidden=false;document.body.classList.add('locked')}}catch(e){}
 {
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -463,7 +464,7 @@ function eintrittForm(){const c=zc();
 // Ziehen zum Aktualisieren (ganz oben nach unten ziehen)
 (()=>{const P=$('#ptr'),sv=P.querySelector('svg'),TH=75;let g=null,busy=false;
   const set=(d,an)=>{const k=Math.min(1,d/TH);P.style.transition=an?'transform .25s,opacity .25s':'none';P.style.transform=`translateY(${Math.min(d,TH)*.8-20}px)`;P.style.opacity=String(k);sv.style.transform=`rotate(${k*270}deg)`};
-  document.addEventListener('touchstart',e=>{if(busy||e.touches.length!==1||window.scrollY>0||!$('#ov').hidden||!$('#drawer').hidden||!$('#auth').hidden||!$('#lock').hidden||e.target.closest('input,select,textarea,canvas,.scroll,#drawer')){g=null;return}const t=e.touches[0];g={x:t.clientX,y:t.clientY,on:false}},{passive:true});
+  document.addEventListener('touchstart',e=>{if(busy||e.touches.length!==1||window.scrollY>0||!$('#ov').hidden||!$('#drawer').hidden||!$('#auth').hidden||!$('#lock').hidden||!$('#slk').hidden||e.target.closest('input,select,textarea,canvas,.scroll,#drawer')){g=null;return}const t=e.touches[0];g={x:t.clientX,y:t.clientY,on:false}},{passive:true});
   document.addEventListener('touchmove',e=>{if(!g)return;const t=e.touches[0],dy=t.clientY-g.y,dx=t.clientX-g.x;
     if(!g.on){if(Math.abs(dx)>Math.abs(dy)||dy<8||window.scrollY>0){if(Math.abs(dx)>12||dy<-8)g=null;return}g.on=true}
     g.d=Math.max(0,(dy-8)*.55);set(g.d)},{passive:true});
@@ -477,7 +478,7 @@ function drClose(){const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelect
   setTimeout(()=>{D.hidden=true;N.style.cssText='';B.style.cssText=''},200)}
 $('#drawer .drbg').addEventListener('click',drClose);
 (()=>{const D=$('#drawer'),N=D.querySelector('.dr'),B=D.querySelector('.drbg');let g=null;
-  const busy=()=>!$('#ov').hidden||!$('#auth').hidden||(document.getElementById('lock')&&!$('#lock').hidden);
+  const busy=()=>!$('#ov').hidden||!$('#slk').hidden||!$('#auth').hidden||(document.getElementById('lock')&&!$('#lock').hidden);
   const noSwipe=t=>t.closest('input,select,textarea,canvas,[data-noswipe],.sheet');
   const set=x=>{const w=N.offsetWidth||300;x=Math.max(-w,Math.min(0,x));N.style.transform=`translateX(${x}px)`;B.style.opacity=String(1+x/w)};
   document.addEventListener('touchstart',e=>{if(e.touches.length!==1){g=null;return}const t=e.touches[0];
@@ -1144,12 +1145,13 @@ $('#lkF').addEventListener('click',()=>{if(lmode!=='unlock'){hideLock();return}
   d=>{if(d.ok.trim().toUpperCase()!=='LÖSCHEN'){toast('Bitte LÖSCHEN eintippen');return false}
     try{for(const k of Object.keys(localStorage))if(k.startsWith(LS))localStorage.removeItem(k)}catch(x){}S.clear();pinCfg=null;hideLock();render();pinUI();toast('App zurückgesetzt')});
   $('#ov').style.zIndex=60});
-function pinUI(){$('#pinInfo').textContent=!canPin?'App-Sperre geht nur über die installierte App (https).':pinCfg?'Die App fragt beim Öffnen und nach 2 Minuten im Hintergrund nach deiner PIN.':'Schützt deine Einträge, wenn jemand dein entsperrtes Handy in der Hand hat.';
+function pinUI(){if(window.CLOUD&&window.CLOUD.url)return setTimeout(slkUI);$('#pinInfo').textContent=!canPin?'App-Sperre geht nur über die installierte App (https).':pinCfg?'Die App fragt beim Öffnen und nach 2 Minuten im Hintergrund nach deiner PIN.':'Schützt deine Einträge, wenn jemand dein entsperrtes Handy in der Hand hat.';
   $('#pinBtns').innerHTML=!canPin?'':pinCfg?'<button class="btn ghost" id="pinChg">PIN ändern</button><button class="btn ghost" id="pinOff">Sperre ausschalten</button>':'<button class="btn y" id="pinOn">PIN festlegen</button>'}
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;
   if(t.id==='pinOn'||t.id==='pinChg')showLock('new');
   else if(t.id==='pinOff'){if(t.dataset.arm){pinCfg=null;try{localStorage.removeItem(PK)}catch(x){}pinUI();toast('App-Sperre aus')}else{t.dataset.arm=1;t.textContent='Wirklich ausschalten?'}}});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(pinCfg&&hiddenAt&&Date.now()-hiddenAt>120000&&$('#lock').hidden)showLock('unlock')});
+if(window.CLOUD&&window.CLOUD.url){pinCfg=null;try{localStorage.removeItem(PK)}catch(x){}}
 pinUI();if(pinCfg&&canPin)showLock('unlock');
 
 // ----- Konto & Cloud (Supabase): Anmeldung, 2-Faktor, Abgleich, Push -----
@@ -1189,7 +1191,7 @@ const AU=$('#auth'),auB=$('#auB');let afterMfa=null;
 const fld=(n,l,t='text',ac='',x='')=>`<label>${l}<input name="${n}" type="${t}" autocomplete="${ac}" required ${x}></label>`;
 const msg=(t,ok)=>{const m=AU.querySelector('.msg');if(m){m.textContent=t;m.classList.toggle('ok',!!ok)}};
 function authHide(){AU.hidden=true;document.body.classList.remove('authed-out')}
-async function authShow(mode,info){AU.hidden=false;document.body.classList.add('authed-out');const H={login:'Anmelden',register:'Konto erstellen',reset:'Passwort vergessen',newpw:'Neues Passwort',enroll:'Zweiten Faktor einrichten',mfa:'Bestätigungscode',sent:'Fast geschafft',confirmed:'E-Mail bestätigt'};
+async function authShow(mode,info){AU.hidden=false;slkHide();document.body.classList.add('authed-out');const H={login:'Anmelden',register:'Konto erstellen',reset:'Passwort vergessen',newpw:'Neues Passwort',enroll:'Zweiten Faktor einrichten',mfa:'Bestätigungscode',sent:'Fast geschafft',confirmed:'E-Mail bestätigt'};
   $('#auT').textContent=H[mode]||'';let h='';
   if(mode==='login')h=`<form data-m="login">${fld('mail','E-Mail','email','username')}${fld('pw','Passwort','password','current-password')}<div class="msg" role="alert">${esc(info||'')}</div><button class="btn y">Anmelden</button>
     ${pkOK()?'<button type="button" class="btn ghost" data-au="pk">Mit Face ID anmelden</button>':''}
@@ -1213,13 +1215,13 @@ async function authShow(mode,info){AU.hidden=false;document.body.classList.add('
   auB.innerHTML=h;const i=auB.querySelector('input');if(i&&mode!=='login')setTimeout(()=>i.focus(),50)}
 auB.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,m=f.dataset.m,d=Object.fromEntries(new FormData(f)),b=f.querySelector('.btn.y');if(m==='none')return;
   if(b)b.disabled=true;msg('');try{
-  if(m==='login'){const{error}=await sb.auth.signInWithPassword({email:d.mail.trim(),password:d.pw});if(error)throw error;await gate()}
+  if(m==='login'){const{data:li,error}=await sb.auth.signInWithPassword({email:d.mail.trim(),password:d.pw});if(error)throw error;slkPass();if(li&&li.user)pwhSave(d.pw,li.user.id);await gate()}
   else if(m==='register'){const p=await pwProblem(d.pw,d.pw2,d.mail);if(p){msg(p);return}
     const{data,error}=await sb.auth.signUp({email:d.mail.trim(),password:d.pw,options:{emailRedirectTo:location.origin+location.pathname}});if(error)throw error;
     if(data.user&&data.user.identities&&!data.user.identities.length)throw new Error('User already registered');
     if(data.session)await gate();else authShow('sent',`Wir haben dir eine Mail an ${d.mail.trim()} geschickt. Tippe auf den Link darin, dann meldest du dich hier an.`)}
   else if(m==='reset'){const{error}=await sb.auth.resetPasswordForEmail(d.mail.trim(),{redirectTo:location.origin+location.pathname});if(error)throw error;authShow('sent','Falls es ein Konto mit dieser E-Mail gibt, ist ein Link zum Zurücksetzen unterwegs.')}
-  else if(m==='newpw'){const p=await pwProblem(d.pw,d.pw2,'');if(p){msg(p);return}const{error}=await sb.auth.updateUser({password:d.pw});if(error)throw error;toast('Passwort geändert');await gate()}
+  else if(m==='newpw'){const p=await pwProblem(d.pw,d.pw2,'');if(p){msg(p);return}const{data:nu,error}=await sb.auth.updateUser({password:d.pw});if(error)throw error;if(nu&&nu.user)pwhSave(d.pw,nu.user.id);toast('Passwort geändert');await gate()}
   else if(m==='enroll'){const{error}=await sb.auth.mfa.challengeAndVerify({factorId:AU.dataset.fid,code:d.code.trim()});if(error)throw error;toast('Zweiter Faktor ist eingerichtet');await gate()}
   else if(m==='mfa'){const{data:fl}=await sb.auth.mfa.listFactors();const fa=fl&&fl.totp&&fl.totp[0];if(!fa){authShow('enroll');return}
     const{error}=await sb.auth.mfa.challengeAndVerify({factorId:fa.id,code:d.code.trim()});if(error)throw error;const a=afterMfa;afterMfa=null;if(a)a();else await gate()}
@@ -1232,7 +1234,7 @@ const pkOK=()=>!!(window.PublicKeyCredential&&navigator.credentials&&sb&&sb.auth
 let meVia='';
 const pkErr=x=>{const m=String(x&&x.message||x||'');if(/NotAllowed|abort|cancel|timed out/i.test(m)||(x&&x.name==='NotAllowedError'))return'Abgebrochen.';
   if(/not support/i.test(m))return'Dieses Gerät oder dieser Browser kann keine Passkeys.';if(/InvalidState|already/i.test(m))return'Auf diesem Gerät ist schon ein Passkey für dein Konto.';return errTxt(x)};
-async function pkLogin(b){b.disabled=true;msg('');try{const{error}=await sb.auth.signInWithPasskey();if(error)throw error;await gate()}
+async function pkLogin(b){b.disabled=true;msg('');try{const{error}=await sb.auth.signInWithPasskey();if(error)throw error;slkPass();await gate()}
   catch(x){msg(/not found|no.*credential|unknown/i.test(String(x&&x.message))?'Kein passender Passkey. Melde dich mit Passwort an und richte Face ID im Menü unter „Konto“ ein.':pkErr(x))}finally{if(b.isConnected)b.disabled=false}}
 async function pkList(){const[{data:L,error:e1},{data:T,error:e2}]=await Promise.all([sb.auth.passkey.list(),sb.from('passkey_trust').select('cred_id')]);if(e1)throw e1;if(e2)throw e2;
   const ok=new Set((T||[]).map(r=>r.cred_id));const arr=Array.isArray(L)?L:(L&&(L.passkeys||L.data))||[];return arr.map(p=>({...p,trusted:ok.has(p.id)}))}
@@ -1263,12 +1265,12 @@ document.addEventListener('visibilitychange',()=>{if(me&&!document.hidden&&Date.
 async function gate(){let ses=null;try{const r=await sb.auth.getSession();ses=r.data.session}catch(e){}
   if(ses&&actGet()&&Date.now()-actGet()>IDLE){await logout(true);return authShow('login','Aus Sicherheitsgründen abgemeldet: Die App war 7 Tage nicht in Benutzung.')}
   if(!ses&&lsg(OWN)&&actGet()&&Date.now()-actGet()>IDLE){me=null;acctUI();return authShow('login','Aus Sicherheitsgründen abgemeldet: Die App war 7 Tage nicht in Benutzung.')}
-  if(!ses){const own=lsg(OWN);if(own&&!navigator.onLine){me={id:own,offline:true};authHide();syncInfo();acctUI();return}me=null;acctUI();authShow('login');return}
+  if(!ses){const own=lsg(OWN);if(own&&!navigator.onLine){me={id:own,offline:true};authHide();slkNeed();syncInfo();acctUI();return}me=null;acctUI();authShow('login');return}
   const{data:aal}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
   if(aal&&aal.currentLevel==='aal2'){meVia='aal2';return enter(ses.user)}
   if(aal&&(aal.currentAuthenticationMethods||[]).some(m=>m.method==='passkey')){const{data:ok,error}=await sb.rpc('session_ok');
     if(ok===true){meVia='passkey';return enter(ses.user)}
-    if(error&&!navigator.onLine){const own=lsg(OWN);if(own){me={id:own,offline:true};authHide();syncInfo();acctUI();return}}
+    if(error&&!navigator.onLine){const own=lsg(OWN);if(own){me={id:own,offline:true};authHide();slkNeed();syncInfo();acctUI();return}}
     try{await sb.auth.signOut()}catch(e){}me=null;acctUI();
     return authShow('login','Face ID ist für dein Konto gerade gesperrt, weil dort ein Passkey hängt, den du nicht bestätigt hast. Melde dich mit Passwort und Code an und prüf unter Menü → Konto.')}
   if(aal&&aal.nextLevel==='aal2')return authShow('mfa');
@@ -1276,12 +1278,80 @@ async function gate(){let ses=null;try{const r=await sb.auth.getSession();ses=r.
 async function enter(u){const prev=lsg(OWN);
   if(prev&&prev!==u.id){S.clear();outbox={};saveOb();lss(LP,null);saveLocal()}
   if(!prev&&S.size){for(const id of S.keys())outbox[id]=Date.now();saveOb();toast('Deine bisherigen Einträge werden in dein Konto übernommen')}
-  lss(OWN,u.id);me=u;actSet();authHide();acctUI();render();await sync();acctUI();pushRefresh();autoRun();maybeSetup();setTimeout(pkOffer,1500)}
+  lss(OWN,u.id);lss(LS+'-mail',u.email||'');me=u;actSet();authHide();slkNeed();slkUI();acctUI();render();await sync();acctUI();pushRefresh();autoRun();maybeSetup();setTimeout(pkOffer,1500)}
 async function logout(force){if(online())await flush();
   if(!force&&Object.keys(outbox).length&&!confirm('Einige Änderungen sind noch nicht hochgeladen und gehen auf diesem Handy verloren. Trotzdem abmelden?'))return;
   try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();if(s){if(online())await sb.from('push_subs').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}}catch(e){}
   try{await sb.auth.signOut()}catch(e){}
-  S.clear();saveLocal();outbox={};saveOb();for(const k of['-pull','-owner','-cur','-drv','-bk'])lss(LS+k,null);me=null;render();acctUI();authShow('login')}
+  S.clear();saveLocal();outbox={};saveOb();for(const k of['-pull','-owner','-cur','-drv','-bk','-pwh','-mail'])lss(LS+k,null);me=null;render();acctUI();authShow('login')}
+
+// --- Start-Sperre: bei jedem Start (und nach 5 Min. im Hintergrund) Face ID / Fingerabdruck oder Passwort ---
+// Face ID/Fingerabdruck: eigener Geräteschlüssel nur für die Sperre (WebAuthn, Prüfung der Person erzwungen).
+// Passwort: Konto-Passwort, online gegen Supabase geprüft (ohne die laufende Anmeldung anzufassen), offline gegen einen lokalen Hash.
+const SLK=$('#slk'),BIO=LS+'-bio',PWH=LS+'-pwh',SLK_BG=5*60e3;
+const BIO_N=/iPhone|iPad/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&'ontouchend' in document)?'Face ID':/Android/.test(navigator.userAgent)?'Fingerabdruck':'Biometrie';
+let slkOK=false,slkBg=0,slkFails=0,slkWait=0,slkAuto=false;
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const jget=k=>{try{return JSON.parse(lsg(k)||'null')}catch(e){return null}};
+const bioCan=async()=>{try{return !!(window.PublicKeyCredential&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable())}catch(e){return false}};
+const bioMine=()=>{const b=jget(BIO);return b&&b.uid===lsg(OWN)?b:null};
+async function bioAdd(){const c=await navigator.credentials.create({publicKey:{challenge:rnd(32),rp:{name:'Schichtwerk Start-Sperre'},user:{id:rnd(16),name:'Schichtwerk Start-Sperre',displayName:'Schichtwerk Start-Sperre'},
+  pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'discouraged'},timeout:60000,attestation:'none'}});
+  lss(BIO,JSON.stringify({uid:lsg(OWN),id:b64(c.rawId)}))}
+async function bioCheck(){const b=bioMine();if(!b)return false;
+  const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:[{type:'public-key',id:ub64(b.id)}],userVerification:'required',timeout:60000}});
+  const ad=new Uint8Array(a.response.authenticatorData);return !!(ad.length>32&&(ad[32]&4))}// Bit „Person geprüft“
+async function pwHash(pw,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveBits']);return b64(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:310000,hash:'SHA-256'},k,256))}
+async function pwhSave(pw,uid){try{const salt=rnd(16);lss(PWH,JSON.stringify({uid,salt:b64(salt),hash:await pwHash(pw,salt)}))}catch(e){}}
+async function pwCheck(pw){const uid=lsg(OWN),h=jget(PWH);
+  if(h&&h.uid===uid&&(await pwHash(pw,ub64(h.salt)))===h.hash)return true;
+  const mail=lsg(LS+'-mail');if(!navigator.onLine||!mail||!cloudOn){if(!h||h.uid!==uid)throw new Error('offline');return false}
+  const c=window.supabase.createClient(CL.url,CL.key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'sw-pwcheck'}});
+  const{data,error}=await c.auth.signInWithPassword({email:mail,password:pw});
+  if(error){if(/invalid|credentials/i.test(error.message||''))return false;throw error}
+  try{await c.auth.signOut({scope:'local'})}catch(e){}
+  if(!data.user||data.user.id!==uid)return false;pwhSave(pw,uid);return true}
+function slkHide(){SLK.hidden=true;document.body.classList.remove('locked')}
+function slkPass(){slkOK=true;slkFails=0;slkHide()}
+function slkNeed(){if(!slkOK)slkShow()}
+async function slkShow(pw){slkOK=false;const can=await bioCan(),bio=can&&bioMine(),mail=lsg(LS+'-mail')||'';
+  SLK.innerHTML=`<div class="au"><img class="logo" src="apple-touch-icon.png" alt=""><h1>Schichtwerk</h1><div class="sub">Gesperrt – bitte bestätigen, dass du es bist</div>
+  ${bio?`<button type="button" class="btn y" id="slkBio">${BIO_N==='Face ID'?'🙂':'👆'} Mit ${BIO_N} entsperren</button>`:''}
+  <form id="slkF"${bio&&!pw?' hidden':''}><input type="email" name="u" value="${esc(mail)}" autocomplete="username" hidden>
+    <label>Passwort deines Kontos<input type="password" name="pw" autocomplete="current-password" required></label><div class="msg" role="alert"></div>
+    <button class="btn ${bio?'ghost':'y'}">Mit Passwort entsperren</button></form>
+  ${bio?`<div class="msg" id="slkM" role="alert"></div>`:''}
+  <div class="lnks">${bio&&!pw?'<button type="button" class="x" id="slkPw">Passwort benutzen</button>':'<span></span>'}<button type="button" class="x" id="slkOut">Abmelden</button></div></div>`;
+  SLK.hidden=false;document.body.classList.add('locked');
+  if(!bio||pw){const i=SLK.querySelector('input[name=pw]');setTimeout(()=>i&&i.focus(),80)}
+  if(bio&&!pw&&!slkAuto){slkAuto=true;slkBioGo(true)}}
+const slkMsg=t=>{const m=SLK.querySelector('#slkF:not([hidden]) .msg')||$('#slkM')||SLK.querySelector('.msg');if(m)m.textContent=t};
+async function slkBioGo(auto){const b=$('#slkBio');if(b)b.disabled=true;
+  try{if(await bioCheck())return slkPass();slkMsg(BIO_N+' nicht bestätigt.')}
+  catch(x){const n=x&&x.name;if(auto&&n==='NotAllowedError')return;// iOS erlaubt den Aufruf oft erst nach Antippen
+    slkMsg(n==='NotAllowedError'?'Abgebrochen. Nochmal tippen oder Passwort benutzen.':n==='InvalidStateError'||n==='NotFoundError'?BIO_N+'-Schlüssel nicht mehr da. Bitte mit Passwort entsperren und neu einrichten.':BIO_N+' ging nicht. Bitte Passwort benutzen.')}
+  finally{if(b&&b.isConnected)b.disabled=false}}
+SLK.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.id==='slkBio')slkBioGo(false);else if(t.id==='slkPw')slkShow(true);
+  else if(t.id==='slkOut'){if(confirm('Abmelden? Danach meldest du dich mit E-Mail, Passwort und Code neu an.'))logout(false).then(()=>{slkOK=false})}});
+SLK.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,b=f.querySelector('.btn'),pw=f.pw.value;
+  if(Date.now()<slkWait){slkMsg(`Zu viele Versuche. Warte ${Math.ceil((slkWait-Date.now())/1000)} s.`);return}
+  b.disabled=true;slkMsg('Wird geprüft …');
+  try{if(await pwCheck(pw)){const had=bioMine();slkPass();if(!had&&await bioCan()&&!lsg(LS+'-bioask'))slkOffer();return}
+    slkFails++;f.pw.value='';if(slkFails>=5)slkWait=Date.now()+30000*Math.pow(2,slkFails-5);slkMsg(slkFails>=5?'Falsches Passwort. Kurz warten …':`Falsches Passwort (${slkFails}/5)`)}
+  catch(x){slkMsg(String(x&&x.message)==='offline'?'Ohne Internet kann das Passwort hier noch nicht geprüft werden. Internet an oder '+BIO_N+' benutzen.':'Prüfen ging nicht: '+errTxt(x))}
+  finally{if(b.isConnected)b.disabled=false}});
+function slkOffer(){openSheet(`<h2>${BIO_N} zum Entsperren?</h2><form class="f"><p>Dann öffnest du die App künftig mit ${BIO_N} statt mit dem Passwort.</p><p class="note">Geht auch später: Menü → Einstellungen → Start-Sperre.</p><div class="row"><button type="button" class="btn ghost" data-close id="bioNo">Später</button><button class="btn y">Einrichten</button></div></form>`,
+  ()=>{bioAdd().then(()=>{toast(BIO_N+' ist eingerichtet ✓');pinUI()}).catch(x=>toast(x&&x.name==='NotAllowedError'?'Abgebrochen.':BIO_N+' ging nicht: '+(x&&x.message||x)))});
+  const n=$('#bioNo');if(n)n.addEventListener('click',()=>lss(LS+'-bioask','1'))}
+async function slkUI(){const i=$('#pinInfo'),bt=$('#pinBtns');if(!i)return;const can=await bioCan(),bio=bioMine();
+  i.innerHTML=`Die App fragt bei jedem Start und nach 5 Minuten im Hintergrund nach ${can?BIO_N+' oder ':''}deinem Passwort. Das lässt sich nicht abschalten.<br>${!me?'':!can?'Dieses Gerät bietet kein '+BIO_N+' für Web-Apps – du entsperrst mit dem Passwort.':bio?BIO_N+' ist eingerichtet ✓':BIO_N+' ist noch nicht eingerichtet – du entsperrst mit dem Passwort.'}`;
+  bt.innerHTML=!me||!can?'':bio?`<button class="btn ghost" id="bioSet">${BIO_N} neu einrichten</button><button class="btn ghost" id="bioDel">${BIO_N} entfernen</button>`:`<button class="btn y" id="bioSet">${BIO_N} einrichten</button>`}
+document.addEventListener('click',async e=>{const t=e.target.closest('#bioSet,#bioDel');if(!t)return;
+  if(t.id==='bioDel'){if(!t.dataset.arm){t.dataset.arm=1;t.textContent='Wirklich entfernen?';return}lss(BIO,null);toast('Entfernt – entsperren nur noch mit Passwort');slkUI();return}
+  t.disabled=true;try{await bioAdd();toast(BIO_N+' ist eingerichtet ✓')}catch(x){toast(x&&x.name==='NotAllowedError'?'Abgebrochen.':BIO_N+' ging nicht: '+(x&&x.message||x))}finally{slkUI()}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){slkBg=Date.now();return}
+  if(me&&slkOK&&slkBg&&Date.now()-slkBg>SLK_BG&&$('#auth').hidden){slkOK=false;slkAuto=false;slkShow()}});
 
 // --- Konto-Bereich in der App ---
 function acctUI(){const el=$('#acct');if(!el)return;
