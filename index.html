@@ -270,6 +270,14 @@ nav.tabs{position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-in
 /* Menü */
 html.scrlk,html.scrlk body{overflow:hidden}
 .dr,.sheet{overscroll-behavior:contain}
+.phg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.phg.big{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ph{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;background:var(--glass2);border:0;padding:0;cursor:pointer}.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.phx{position:absolute;top:5px;right:5px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-weight:700;cursor:pointer}
+.phv{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.92);display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) 8px max(12px,env(safe-area-inset-bottom))}.phv img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}.phv .shx{position:fixed;top:max(14px,env(safe-area-inset-top));right:14px;float:none;margin:0}
+.dmr{width:100%;background:none;border:0;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center}
+.dth{width:52px;height:52px;flex:none;border-radius:12px;overflow:hidden;background:var(--glass2);display:grid;place-items:center;font-size:22px}.dth img{width:100%;height:100%;object-fit:cover}
+.pill.offen{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}.pill.gemeldet{background:var(--ysoft);color:var(--yink)}.pill.erledigt{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+
 #bellBtn{margin-left:auto;position:relative;width:42px;height:42px;flex:none;border-radius:50%;border:1px solid var(--stroke);background:var(--glass);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0;box-shadow:var(--shadow)}
 #menuBtn{position:relative}
 .cnt{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font:700 11px/19px var(--font);text-align:center;box-shadow:0 0 0 2px var(--bg,#0c1913)}
@@ -458,6 +466,7 @@ body.locked main,body.locked header,body.locked nav{visibility:hidden}
 <button data-nav="fuel"><span class="ic">⛽</span>Tanken</button>
 <button data-nav="mach"><span class="ic">🚜</span>Meine Geräte</button>
 <button data-nav="tasks"><span class="ic">⚙</span>Wartungsintervalle</button>
+<button data-nav="dmg"><span class="ic">⚠</span>Schäden</button>
 <h4>Berichte &amp; Daten</h4>
 <button data-nav="pdf"><span class="ic">⎙</span>Wochenbericht als PDF</button>
 <button data-nav="csv"><span class="ic">⇩</span>CSV für Excel</button>
@@ -577,6 +586,7 @@ function renderDay(){const v=$('#dayView'),cm=curM();
   <div class="card sec"><h3>Vermerkte Schäden / Wartungsarbeiten</h3>
   <textarea data-f="note" aria-label="Vermerk" placeholder="z. B. Greifer und Bolzen abgeschmiert">${esc(D.note||'')}</textarea>
   <label class="cb"><input type="checkbox" data-c="dmgFlag" ${D.dmgFlag?'checked':''}> Das ist ein Schaden</label>
+  <button type="button" class="btn ghost" data-dmgnew="${esc(cm.id)}" style="width:100%">📷 Schaden mit Fotos erfassen</button>
   ${D.dmgFlag?`<label class="cb"><input type="checkbox" data-c="rep" ${D.rep?'checked':''}> An Betriebs- und Fuhrparkleitung gemeldet</label>${D.rep?'':'<div class="hint">Schäden sind unmittelbar nach Bekanntwerden zu dokumentieren und zu melden.</div>'}`:''}</div>
   ${(()=>{const due=tasks().filter(t=>taskState(t).due);return due.length?`<div class="card"><h3>Erinnerungen fällig</h3>${due.map(taskRow).join('')}</div>`:''})()}`;
   renderDay.dirty=0}
@@ -943,7 +953,7 @@ function nav(k){const D=$('#drawer');if(k==='menu'){D.hidden=false;const u=typeo
   if(k==='sit'){const R=run(),cm=(R&&R.m)||(curM()||{}).id;openSheet(`<h2>Auf welchem Gerät sitzt du?</h2><form class="f"><div class="glines">${machines().map(m=>`<button type="button" class="tile${m.id===cm?' on':''}" data-sit="${esc(m.id)}" style="text-align:left"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span></button>`).join('')}</div>
     <div class="row"><button type="button" class="btn ghost" data-sit="new">+ Neues Gerät</button><button type="button" class="btn ghost" data-close>Schließen</button></div></form>`,()=>{});
     sheet.querySelectorAll('[data-sit]').forEach(b=>b.addEventListener('click',()=>{const v=b.dataset.sit;if(v==='new'){machForm();return}$('#ov').hidden=true;const R2=run();if(R2)put({...R2,m:v},true);setCur(v);toast('Du sitzt jetzt auf '+mName(v))}));return}
-  ({notif:notifView,eintritt:eintrittView,plan:()=>planView(0),pay:payView,shift:shiftsView,konto:kontoView,abs:absView,frei:()=>freeForm(monday(td)),set:zeitView,fuel:fuelView,mach:machView,tasks:tasksView,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
+  ({dmg:()=>dmgList(),notif:notifView,eintritt:eintrittView,plan:()=>planView(0),pay:payView,shift:shiftsView,konto:kontoView,abs:absView,frei:()=>freeForm(monday(td)),set:zeitView,fuel:fuelView,mach:machView,tasks:tasksView,pdf:weekPdf,csv:()=>$('#dlCsv').click(),bk:()=>$('#bkSave').click()}[k]||(()=>{}))()}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#drawer').hidden)drClose()});
 // Wischen im Inhalt: links/rechts = nächster/vorheriger Reiter, in Unterseiten rechts = zurück
 (()=>{let g=null;const blk=t=>t.closest('input,select,textarea,canvas,.scroll,.sheet,#drawer,.tabs,[data-noswipe]');
@@ -1107,9 +1117,9 @@ function renderDash(){renderZeit();const r=run(),M=machines(),td=dstr(new Date()
     <div class="note">${before?`Pause ab ${esc(c.ps||'–')} · ${c.sp} min. Früher angefangen? Einfach jetzt starten.`:'Ein Tipp startet die Schicht jetzt – die Uhrzeit kannst du danach ändern.'}</div>
     <div class="row"><button class="btn" id="startRun">Schicht starten</button><button class="btn ghost" data-dedit="${td}">Nachtragen</button></div>`}
   renderTodo(r);
-  const al=[];for(const m of M){const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
+  const al=[];for(const m of M){const dn=dmgOpen(m.id);if(dn.length)al.push(`<button type="button" class="warn" data-dmg="${esc(dn[0].id)}" style="width:100%;text-align:left;font:inherit;cursor:pointer">${esc(m.name)}: ${dn.length===1?'Schaden':dn.length+' Schäden'} noch nicht gemeldet (${dn.map(x=>esc(x.part)).join(', ')}) – antippen</button>`);const dm=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);if(dm.length)al.push(`<div class="warn">${esc(m.name)}: Schaden noch nicht gemeldet (${dm.map(x=>esc(fde(x.date))).join(', ')}).</div>`)}
   $('#alerts').innerHTML=al.join('');
-  $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),here=r&&r.m===m.id;
+  $('#tiles').innerHTML=M.map(m=>{const b=bstOf(m.id),D=day(td,m.id),n=DAILY.filter(([k])=>D.chk[k]).length,due=(m.tasks||DEFAULT_TASKS).filter(t=>taskState(t,m.id).due).length,dmg=all('day').some(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep)||dmgOpen(m.id).length>0,here=r&&r.m===m.id;
     return `<button class="tile${here?' on':''}" data-tile="${esc(m.id)}"><span class="ic">${icon(m)}</span><b>${esc(m.name)}</b><span class="s">${esc(m.model||m.typ||'')}</span><span class="s">Bst. ${b==null?'–':f1(b)}</span>
     <span class="tags">${here?'<span class="tag y">Hier sitze ich</span>':''}${offDay(td)?'<span class="tag g">heute frei</span>':`<span class="tag ${n===DAILY.length?'g':''}">Kontrolle ${n}/${DAILY.length}</span>`}${due?`<span class="tag r">${due} fällig</span>`:''}${dmg?'<span class="tag r">Schaden offen</span>':''}</span></button>`}).join('')+`<button class="tile add" id="addM">+ Gerät anlegen<br><span class="s">Bagger, Radlader …</span></button>`;
   renderGreet();tick();renderHub()}
@@ -1128,7 +1138,7 @@ function mStats(m){const td=dstr(new Date()),D=day(td,m.id),T=m.tasks||DEFAULT_T
   const fu=all('fuel').filter(e=>mOf(e)===m.id).sort((a,b)=>(b.date+(b.time||'')).localeCompare(a.date+(a.time||''))),fb=fu.filter(e=>e.bst!=null).sort((a,b)=>a.bst-b.bst);
   const r=run(),wd=all('day').filter(x=>mOf(x)===m.id&&x.date>=monday(td)&&x.date<=addD(monday(td),6)).length;
   return{b:bstOf(m.id),n:DAILY.filter(([k])=>D.chk[k]).length,due:st.filter(x=>x.s.due),next:st.filter(x=>!x.s.due).sort((a,b)=>b.s.p-a.s.p)[0],last:fu[0],cnt:fu.length,
-    avg:fb.length>1&&fb[fb.length-1].bst>fb[0].bst?fb.slice(1).reduce((s,e)=>s+(e.liter||0),0)/(fb[fb.length-1].bst-fb[0].bst):null,dmg:all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),here:!!(r&&r.m===m.id),wd}}
+    avg:fb.length>1&&fb[fb.length-1].bst>fb[0].bst?fb.slice(1).reduce((s,e)=>s+(e.liter||0),0)/(fb[fb.length-1].bst-fb[0].bst):null,dmg:[...all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep),...dmgOpen(m.id)],here:!!(r&&r.m===m.id),wd}}
 function mCard(m){const s=mStats(m),cm=curM();
   return dtile({cls:'wide'+(s.dmg.length||s.due.length?' alert':'')+(s.here?' hl':''),attr:`data-gm="${esc(m.id)}"`,k:s.here?'Hier sitze ich':cm&&cm.id===m.id?'Ausgewählt':'Gerät',
     body:`<span class="mh"><span class="ic">${icon(m)}</span><span><b>${esc(m.name)}</b><span>${esc(m.model||m.typ||'')}</span></span></span>
@@ -1145,7 +1155,7 @@ function renderHub(){const M=machines(),cm=curM(),td=dstr(new Date()),c=zc(),I=i
     ${dtile({cls:s.due.length?'alert':'',attr:`data-go="wartung" data-gid="${id}"`,k:'Wartung',i:'🔧',val:s.due.length?s.due.length+' fällig':'alles ok',vc:s.due.length?'neg':'',sub:s.due.length?esc(s.due.map(x=>x.t.name).join(', ')):s.next?'als Nächstes: '+esc(s.next.t.name):'keine Erinnerungen'})}
     ${dtile({attr:`data-go="woche" data-gid="${id}"`,k:'Wochenbericht',i:'▦',val:'KW '+kw(td),sub:`${s.wd} ${s.wd===1?'Tag':'Tage'} erfasst · PDF wie Bogen`})}
     ${dtile({attr:'data-hub="fuelv"',k:'Tanken',i:'⛽',val:s.last?f1(s.last.liter)+'<small>l</small>':'–',sub:s.last?`zuletzt ${fde(s.last.date)}${s.avg!=null?' · Ø '+f1(s.avg)+' l/Bst.':''}`:'noch nicht getankt'})}
-    ${dtile({cls:s.dmg.length?'alert':'',attr:`data-go="woche" data-gid="${id}"`,k:'Schäden',i:'⚠',val:s.dmg.length?s.dmg.length+' offen':'keine',vc:s.dmg.length?'neg':'',sub:s.dmg.length?'noch nicht gemeldet':'nichts offen'})}
+    ${dtile({cls:s.dmg.length?'alert':'',attr:`data-hub="dmg"`,k:'Schäden',i:'⚠',val:s.dmg.length?s.dmg.length+' offen':'keine',vc:s.dmg.length?'neg':'',sub:s.dmg.length?'noch nicht gemeldet':'mit Fotos erfassen'})}
     ${dtile({cls:'wide',attr:`data-sitm="${id}"`,k:s.here?'Du sitzt auf diesem Gerät':'Auf dieses Gerät setzen',i:s.here?'✓':'⇄',sub:s.here?'Die laufende Schicht wird diesem Gerät zugeordnet.':'Antippen: die heutige Schicht läuft dann auf diesem Gerät.'})}
     ${dtile({cls:'wide',attr:`data-medit="${id}"`,k:'Gerät bearbeiten',i:'✎',sub:'Name, Modell, Wartungsintervalle'})}
     </div>`}}
@@ -1239,6 +1249,75 @@ function tasksView(){const m=curM();if(!m)return machForm();const st=tasks().map
   <div class="card list" style="margin:0">${st.map(({t,s})=>`<div class="it"><div><b>${esc(t.name)}</b><div class="s">${esc(s.txt||'')}</div><div style="height:5px;border-radius:9px;background:var(--line);margin-top:6px;overflow:hidden"><div style="height:100%;width:${Math.round(Math.min(1,s.p||0)*100)}%;background:${s.due?'var(--red)':s.p>.8?'var(--y)':'var(--ok)'}"></div></div></div><div class="v">${s.due?'<span class="neg">fällig</span>':s.p!=null?Math.round(s.p*100)+' %':''}</div></div>`).join('')||'<div class="empty">Keine Intervalle.</div>'}</div>
   <div class="row"><button type="button" class="btn y" id="tvEd">Intervalle bearbeiten</button>${machines().length>1?'<button type="button" class="btn ghost" id="tvM">Anderes Gerät</button>':''}</div></form>`,()=>{});
   $('#tvEd').onclick=tasksForm;const o=$('#tvM');if(o)o.onclick=machView}
+// ----- Schäden mit Fotos -----
+// Fotos: komprimiert im Handy (IndexedDB), Upload in den privaten Speicher, sobald online. Pfad: <user_id>/<foto-id>
+const PDB=(()=>{let p;const db=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('schichtwerk-fotos',1);r.onupgradeneeded=()=>{r.result.createObjectStore('f');r.result.createObjectStore('q')};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
+  const tx=(st,mode,fn)=>db().then(d=>new Promise((res,rej)=>{const t=d.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
+  return{get:k=>tx('f','readonly',s=>s.get(k)),put:(k,v)=>tx('f','readwrite',s=>s.put(v,k)),del:k=>tx('f','readwrite',s=>s.delete(k)),
+    qAll:()=>tx('q','readonly',s=>s.getAllKeys()),qAdd:k=>tx('q','readwrite',s=>s.put(1,k)),qDel:k=>tx('q','readwrite',s=>s.delete(k))}})();
+const PURL={};
+async function photoUrl(pid){if(PURL[pid])return PURL[pid];let b=null;try{b=await PDB.get(pid)}catch(e){}
+  if(!b&&cloudOn&&me&&online()){const{data}=await sb.storage.from('fotos').download(me.id+'/'+pid);if(data){b=data;PDB.put(pid,b).catch(()=>{})}}
+  return b?(PURL[pid]=URL.createObjectURL(b)):null}
+async function photoAdd(file){const cv=await loadImg(file,1600),b=await new Promise(r=>cv.toBlob(r,'image/jpeg',.74)),pid='p'+nid()+'.jpg';await PDB.put(pid,b);await PDB.qAdd(pid);return pid}
+async function photoDel(pid){try{await PDB.del(pid);await PDB.qDel(pid);await PDB.qAdd('x:'+pid)}catch(e){}photoFlush()}
+let pfBusy=false;
+async function photoFlush(){if(pfBusy||!cloudOn||!me||!online()||!navigator.onLine)return;pfBusy=true;
+  try{for(const k of await PDB.qAll()){if(k.startsWith('x:')){const{error}=await sb.storage.from('fotos').remove([me.id+'/'+k.slice(2)]);if(!error)await PDB.qDel(k);continue}
+      const b=await PDB.get(k);if(!b){await PDB.qDel(k);continue}const{error}=await sb.storage.from('fotos').upload(me.id+'/'+k,b,{contentType:'image/jpeg',upsert:false});if(!error||/exist|duplicate/i.test(error.message||'')||error.statusCode==='409')await PDB.qDel(k);else console.warn(error)}}
+  catch(e){console.warn(e)}finally{pfBusy=false}}
+function fillPhotos(root){(root||document).querySelectorAll('img[data-pid]:not([src])').forEach(async im=>{const u=await photoUrl(im.dataset.pid);if(u)im.src=u;else im.alt='Foto wird geladen, sobald du online bist'})}
+const DPARTS=['Ketten / Laufwerk','Reifen','Hydraulik / Schläuche','Motor','Ausleger / Stiel','Anbaugerät / Greifer','Kabine / Scheiben','Elektrik / Licht','Sonstiges'];
+const DSEV=[['leicht','leicht – weiterarbeiten möglich'],['mittel','mittel – bald reparieren'],['steht','Stillstand – Gerät steht']];
+const DST={offen:'offen',gemeldet:'gemeldet',erledigt:'erledigt'};
+const dmgs=mid=>all('dmg').filter(d=>!mid||d.m===mid).sort((a,b)=>(b.date+(b.ts||'')).localeCompare(a.date+(a.ts||'')));
+const dmgOpen=mid=>dmgs(mid).filter(d=>d.st==='offen');
+const sevTxt=s=>(DSEV.find(x=>x[0]===s)||['',''])[1].split(' – ')[0]||'';
+function dmgForm(id,mid){const o=id?S.get(id):null,M=machines(),m0=o?o.m:(mid||(curM()||{}).id),td=dstr(new Date());if(!M.length)return machForm();let ph=[...(o&&o.photos||[])];const added=[];
+  openSheet(`<h2>${o?'Schaden bearbeiten':'Schaden erfassen'}</h2><form class="f">
+  <div class="g2"><label>Gerät<select name="m">${M.map(m=>`<option value="${esc(m.id)}"${m.id===m0?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label><label>Datum<input type="date" name="date" value="${o?o.date:td}" required></label></div>
+  <div class="g2"><label>Bauteil<select name="part">${DPARTS.map(p=>`<option${o&&o.part===p?' selected':''}>${p}</option>`).join('')}</select></label><label>Bst.<input name="bst" inputmode="decimal" value="${inV(o?o.bst:bstOf(m0))}"></label></div>
+  <label>Wie schlimm?<select name="sev">${DSEV.map(([k,l])=>`<option value="${k}"${(o?o.sev:'leicht')===k?' selected':''}>${l}</option>`).join('')}</select></label>
+  <label>Was ist passiert?<textarea name="note" required placeholder="z. B. Hydraulikschlauch am Stiel undicht, tropft">${esc(o?o.note:'')}</textarea></label>
+  <h3>Fotos</h3><div class="phg" id="dPh"></div>
+  <label class="btn ghost" style="text-align:center;cursor:pointer">📷 Foto aufnehmen oder auswählen<input type="file" accept="image/*" multiple id="dPhIn" hidden></label>
+  <div class="note" id="dMsg"></div>${btns(o?'Speichern':'Schaden speichern')}</form>`,
+  d=>{const e={...(o||{}),id:o?o.id:'dm-'+nid(),kind:'dmg',m:d.m,date:d.date,part:d.part,sev:d.sev,note:(d.note||'').trim(),bst:num(d.bst),photos:ph,st:o?o.st:'offen',ts:Date.now()};
+    (o&&o.photos||[]).filter(p=>!ph.includes(p)).forEach(photoDel);put(e);photoFlush();setTimeout(()=>dmgDetail(e.id),0);toast(o?'Gespeichert':'Schaden gespeichert – jetzt melden')});
+  const box=$('#dPh'),draw=()=>{box.innerHTML=ph.map((p,i)=>`<div class="ph"><img data-pid="${esc(p)}" alt="Foto ${i+1}"><button type="button" class="phx" data-rm="${i}" aria-label="Foto entfernen">✕</button></div>`).join('')||'<div class="note" style="grid-column:1/-1;margin:0">Noch kein Foto – am besten Übersicht und Nahaufnahme.</div>';fillPhotos(box)};
+  box.addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;const p=ph.splice(+b.dataset.rm,1)[0];if(added.includes(p))photoDel(p);draw()});
+  $('#dPhIn').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';const msg=$('#dMsg');msg.textContent=`${fs.length} Foto(s) werden verkleinert …`;
+    for(const f of fs){try{const p=await photoAdd(f);ph.push(p);added.push(p)}catch(x){msg.textContent='Foto konnte nicht gelesen werden.'}}msg.textContent='';draw()});
+  draw()}
+function dmgShareText(d){const m=S.get(d.m)||{};return[`Schaden: ${m.name||''}${m.model?' ('+m.model+')':''}`,`Datum: ${pdate(d.date).toLocaleDateString('de-DE')}`,d.bst!=null?`Bst.: ${f1(d.bst)}`:'',`Bauteil: ${d.part}`,`Schwere: ${sevTxt(d.sev)}`,'',d.note,'',`Gemeldet von: ${(day(d.date,d.m)||{}).drv||drv||zc().name||''}`].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim()}
+async function dmgShare(d){const files=[];for(const p of d.photos||[]){try{let b=await PDB.get(p);if(!b&&cloudOn&&me){const r=await sb.storage.from('fotos').download(me.id+'/'+p);b=r.data}if(b)files.push(new File([b],p,{type:'image/jpeg'}))}catch(e){}}
+  const data={title:'Schaden '+mName(d.m),text:dmgShareText(d)};
+  try{if(files.length&&navigator.canShare&&navigator.canShare({files}))await navigator.share({...data,files});else if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(data.text);toast('Text kopiert – Fotos bitte einzeln anhängen')}
+    if(d.st==='offen'){put({...d,st:'gemeldet',repAt:Date.now()});toast('Als gemeldet markiert',()=>put(d))}dmgDetail(d.id)}catch(e){if(e&&e.name!=='AbortError')toast('Teilen nicht möglich')}}
+function dmgDetail(id){const d=S.get(id);if(!d)return;const m=S.get(d.m)||{};
+  openSheet(`<h2>${esc(d.part)} · ${esc(m.name||'')}</h2><form class="f">
+  <div class="zs"><div><span>Status</span><b class="${d.st==='offen'?'neg':d.st==='erledigt'?'pos':''}" style="font-size:20px">${DST[d.st]}</b></div><div><span>Schwere</span><b style="font-size:20px" class="${d.sev==='steht'?'neg':''}">${esc(sevTxt(d.sev))}</b></div><div><span>Datum</span><b style="font-size:20px">${esc(pdate(d.date).toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}))}</b><small>${d.bst!=null?f1(d.bst)+' Bst.':''}</small></div></div>
+  <div class="card" style="margin:0;white-space:pre-line">${esc(d.note)}</div>
+  ${(d.photos||[]).length?`<div class="phg big">${d.photos.map((p,i)=>`<button type="button" class="ph" data-big="${esc(p)}"><img data-pid="${esc(p)}" alt="Foto ${i+1}"></button>`).join('')}</div>`:'<div class="note">Keine Fotos.</div>'}
+  ${d.repAt?`<div class="note">Gemeldet am ${new Date(d.repAt).toLocaleDateString('de-DE')}${d.doneAt?' · erledigt am '+new Date(d.doneAt).toLocaleDateString('de-DE'):''}</div>`:''}
+  <div class="row"><button type="button" class="btn y" id="dmS">📤 ${d.st==='offen'?'Melden (WhatsApp, Mail …)':'Nochmal teilen'}</button></div>
+  <div class="row">${d.st==='offen'?'<button type="button" class="btn ghost" data-st="gemeldet">Ist gemeldet</button>':''}${d.st!=='erledigt'?'<button type="button" class="btn ghost" data-st="erledigt">Repariert</button>':'<button type="button" class="btn ghost" data-st="offen">Wieder offen</button>'}</div>
+  <div class="row"><button type="button" class="btn ghost" id="dmE">Bearbeiten</button><button type="button" class="btn ghost" id="dmD">Löschen</button></div>
+  <div class="lnks"><button type="button" class="x" id="dmL">‹ Alle Schäden ${esc(m.name||'')}</button></div></form>`,()=>{});
+  fillPhotos(sheet);$('#dmS').onclick=()=>dmgShare(d);$('#dmE').onclick=()=>dmgForm(d.id);$('#dmL').onclick=()=>dmgList(d.m);
+  $('#dmD').onclick=()=>{if(!confirm('Schaden mit allen Fotos löschen?'))return;(d.photos||[]).forEach(photoDel);del(d.id);dmgList(d.m);toast('Schaden gelöscht')};
+  sheet.querySelectorAll('[data-st]').forEach(b=>b.addEventListener('click',()=>{const st=b.dataset.st;put({...d,st,repAt:st!=='offen'?(d.repAt||Date.now()):d.repAt,doneAt:st==='erledigt'?Date.now():null});dmgDetail(d.id)}));
+  sheet.querySelectorAll('[data-big]').forEach(b=>b.addEventListener('click',async()=>{const u=await photoUrl(b.dataset.big);if(!u)return;const v=document.createElement('div');v.className='phv';v.innerHTML=`<img src="${u}" alt=""><button type="button" class="shx" aria-label="Schließen">✕</button>`;v.onclick=()=>v.remove();document.body.appendChild(v)}))}
+function dmgList(mid){const m=mid?S.get(mid):curM();if(!m)return machForm();const L=dmgs(m.id),leg=all('day').filter(x=>mOf(x)===m.id&&x.dmgFlag&&!x.rep);
+  const row=d=>`<button type="button" class="it dmr" data-dm="${esc(d.id)}"><div class="dth">${(d.photos||[]).length?`<img data-pid="${esc(d.photos[0])}" alt="">`:'⚠'}</div><div style="flex:1;min-width:0"><b>${esc(d.part)}</b> <span class="pill ${d.st}">${DST[d.st]}</span><div class="s">${esc(fde(d.date))}${d.sev==='steht'?' · <b class="neg">Stillstand</b>':''} · ${esc(d.note.slice(0,70))}</div></div></button>`;
+  openSheet(`<h2>Schäden · ${esc(m.name)}</h2><form class="f"><div class="zs"><div><span>Offen</span><b class="${L.some(d=>d.st==='offen')||leg.length?'neg':''}">${L.filter(d=>d.st==='offen').length+leg.length}</b></div><div><span>Gemeldet</span><b>${L.filter(d=>d.st==='gemeldet').length}</b><small>noch nicht repariert</small></div><div><span>Erledigt</span><b class="pos">${L.filter(d=>d.st==='erledigt').length}</b></div></div>
+  <div class="card list" style="margin:0">${L.filter(d=>d.st!=='erledigt').map(row).join('')||'<div class="empty">Keine offenen Schäden.</div>'}</div>
+  ${leg.length?`<h3>Aus dem Tagesbericht, noch nicht gemeldet</h3><div class="card list" style="margin:0">${leg.map(x=>`<div class="it"><div>${esc(fde(x.date))}<div class="s">${esc(x.note||'')}</div></div><div class="v"><button type="button" class="btn ghost sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button></div></div>`).join('')}</div>`:''}
+  ${L.some(d=>d.st==='erledigt')?`<h3>Erledigt</h3><div class="card list" style="margin:0">${L.filter(d=>d.st==='erledigt').slice(0,20).map(row).join('')}</div>`:''}
+  <div class="row"><button type="button" class="btn y" id="dlA">＋ Schaden erfassen</button>${machines().length>1?'<button type="button" class="btn ghost" id="dlM">Anderes Gerät</button>':''}</div></form>`,()=>{});
+  fillPhotos(sheet);$('#dlA').onclick=()=>dmgForm(null,m.id);const o=$('#dlM');if(o)o.onclick=()=>{openSheet(`<h2>Welches Gerät?</h2><form class="f"><div class="card list" style="margin:0">${machines().map(x=>`<button type="button" class="it dmr" data-dlm="${esc(x.id)}"><div style="flex:1">${esc(x.name)}</div><div class="v">${dmgOpen(x.id).length?'<span class="neg">'+dmgOpen(x.id).length+' offen</span>':'›'}</div></button>`).join('')}</div></form>`,()=>{});sheet.querySelectorAll('[data-dlm]').forEach(b=>b.addEventListener('click',()=>dmgList(b.dataset.dlm)))};
+  sheet.querySelectorAll('[data-dm]').forEach(b=>b.addEventListener('click',()=>dmgDetail(b.dataset.dm)));
+  sheet.querySelectorAll('[data-todo=rep]').forEach(b=>b.addEventListener('click',()=>setTimeout(()=>dmgList(m.id),60)))}
 function tick(){const r=run();if(!r){$('#runClock').textContent='aus';$('#runLbl').textContent='Schicht';return}
   const pm=pauseMs(r),s=Math.max(0,Math.floor((Date.now()-r.start-pm)/1000)),c=`${Math.floor(s/3600)}:${pad(Math.floor(s/60)%60)} h`;$('#runLbl').textContent=(r.ps?'Pause · ':'Schicht seit '+tstr(new Date(r.start)))+(r.m?' · '+mName(r.m):'');
   $('#runClock').textContent=c.slice(0,-2);const dc=$('#dashClock');if(dc)dc.textContent=(r.ps?'Pause ':'')+c;
@@ -1267,6 +1346,7 @@ function renderTodo(r){const el=$('#todo'),m=(r&&r.m&&S.get(r.m))||curM(),td=dst
   const wo=wkItems(m).filter(([k])=>!(()=>{for(let i=0;i<6;i++)if(day(addD(monday(td),i),m.id).wk[k])return 1})());
   if(!off&&wd>=3&&wo.length)items.push(['W',`Wöchentliche Reinigung: ${wo.length} offen`,wo.map(x=>x[1]).join(', '),`<button class="btn ghost sm" data-tile="${esc(m.id)}">Öffnen</button>`]);
   if(!off)for(const t of (m.tasks||DEFAULT_TASKS))if(taskState(t,m.id).due)items.push(['!',t.name,'Erinnerung fällig',`<button class="btn sm" data-todo="done" data-t="${esc(t.id)}" data-m="${esc(m.id)}">Erledigt</button>`]);
+  for(const x of dmgOpen())items.push(['!',`Schaden melden · ${mName(x.m)}`,`${x.part}${x.sev==='steht'?' · Stillstand':''} – ${x.note.slice(0,50)}`,`<button class="btn sm" data-dmg="${esc(x.id)}">Melden</button>`,'r']);
   for(const x of all('day'))if(x.dmgFlag&&!x.rep)items.push(['!',`Schaden melden · ${mName(mOf(x))}`,fde(x.date)+(x.note?' – '+x.note.slice(0,60):''),`<button class="btn sm" data-todo="rep" data-id="${esc(x.id)}">Gemeldet</button>`,'r']);
   if(wd>=4&&!r&&all('shift').some(e=>e.date>=monday(td)))items.push(['KW',`Wochenbericht KW ${kw(td)} übertragen`,'Woche ansehen und auf den Bogen schreiben',`<button class="btn ghost sm" data-todo="week">Woche</button>`]);
   if($('#bkSave')&&!me){let bk=null;try{bk=localStorage.getItem(LS+'-bk')}catch(e){}if((!bk||(pdate(td)-pdate(bk))/864e5>=7)&&S.size>3)items.push(['☁','Sicherung in iCloud speichern',bk?'Letzte: '+pdate(bk).toLocaleDateString('de-DE'):'Noch keine Sicherung',`<button class="btn ghost sm" data-todo="bk">Sichern</button>`])}
@@ -1477,7 +1557,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.go){const v=t.dataset.go;if(t.dataset.gid&&t.dataset.gid!==cur)setCur(t.dataset.gid);if(v==='heute'){sel=dstr(new Date());render()}if(v==='woche'){wk0=monday(dstr(new Date()));renderWeek()}showView(v,1)}
   else if(t.dataset.sitm){const id=t.dataset.sitm,R=run();if(R&&R.m!==id)put({...R,m:id},true);setCur(id);toast('Du sitzt jetzt auf '+mName(id))}
   else if(t.closest('#gDetail')&&t.dataset.medit)machForm(t.dataset.medit);
-  else if(t.dataset.hub)({fuelv:fuelView,absv:absView,bst:bstForm,konto:kontoView}[t.dataset.hub]||(()=>{}))();
+  else if(t.dataset.hub)({fuelv:fuelView,absv:absView,bst:bstForm,konto:kontoView,dmg:()=>dmgList()}[t.dataset.hub]||(()=>{}))();
   else if(t.dataset.chk){const D=day(sel);saveDay({...D,chk:{...D.chk,[t.dataset.chk]:!D.chk[t.dataset.chk]},drv:D.drv??drv})}
   else if(t.dataset.wk){const D=day(sel);saveDay({...D,wk:{...D.wk,[t.dataset.wk]:!D.wk[t.dataset.wk]},drv:D.drv??drv})}
   else if(t.id==='allOk'){const D=day(sel),full=DAILY.every(([k])=>D.chk[k]),c={};DAILY.forEach(([k])=>c[k]=!full);saveDay({...D,chk:c,drv:D.drv??drv});if(!full)toast('Abfahrtskontrolle abgehakt')}
@@ -1487,6 +1567,8 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
   else if(t.dataset.del){const old=S.get(t.dataset.del);del(t.dataset.del);toast('Gelöscht',old?()=>put(old):null)}
   else if(t.dataset.z)({abs:absView,konto:kontoView,set:zeitView,frei:()=>freeForm(monday(dstr(new Date())))})[t.dataset.z]();
   else if(t.dataset.dedit)dayEdit(t.dataset.dedit);
+  else if(t.dataset.dmg)dmgDetail(t.dataset.dmg);
+  else if(t.dataset.dmgnew)dmgForm(null,t.dataset.dmgnew);
   else if(t.dataset.pq)pauseAnswer(t.dataset.pq);
   else if(t.dataset.gw){const m=S.get(t.dataset.gm);if(m){put({...m,tasks:greifSet(m.tasks||[],t.dataset.gw)});const v=t.dataset.gw;toast(v==='none'?'Kein Greifer – Erinnerung entfernt':v==='bst'?'Greifer: alle 10 Bst.':'Greifer: jeden '+WDL[+v])}}
   else if(t.dataset.pay)payReveal(t);
@@ -1579,7 +1661,7 @@ async function pull(){if(!online()||!navigator.onLine)return;let since=lsg(LP),c
     for(const r of data){since=r.updated_at;if(outbox[r.id])continue;if(r.deleted){if(S.delete(r.id))ch=true}else{S.set(r.id,r.data);ch=true}}
     if(data.length<1000)break}
   if(since)lss(LP,since);if(ch){saveLocal();render()}}
-async function sync(){await flush();await pull();syncInfo()}
+async function sync(){await flush();await pull();syncInfo();photoFlush()}
 function syncInfo(){const el=$('#sync');if(!el)return;if(!cloudOn||!me)return;const n=Object.keys(outbox).length;
   el.textContent=me.offline||!navigator.onLine?`Offline · ${n?n+' Änderung(en) warten auf Upload':'alles auf dem Handy gespeichert'}`:n?`${n} Änderung(en) werden hochgeladen …`:'In deinem Konto gesichert · funktioniert auch ohne Netz'}
 
